@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dimsum-go-mentai-v7';
+const CACHE_NAME = 'dimsum-go-mentai-v8';
 const ASSETS = [
   './',
   './index.html',
