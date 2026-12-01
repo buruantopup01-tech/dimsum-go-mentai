@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dimsum-go-mentai-v6';
+const CACHE_NAME = 'dimsum-go-mentai-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,12 @@ const ASSETS = [
   './app.js',
   './manifest.json',
   './img/icon-192.png',
-  './img/icon-512.png'
+  './img/icon-512.png',
+  './img/menu-1.webp',
+  './img/menu-2.webp',
+  './img/menu-3.webp',
+  './img/menu-4.webp',
+  './img/menu-5.webp'
 ];
 
 self.addEventListener('install', (event) => {

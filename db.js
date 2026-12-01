@@ -21,40 +21,40 @@ export function createInitialState() {
         name: 'Dimsum Mentai Mozzarella',
         tag: 'Terlaris',
         price: 35000,
-        desc: 'Dimsum ayam udang lembut dengan saus mentai aburi dan lelehan keju mozzarella.',
-        bomHint: '50g Fillet Ayam, 10g Udang Kupas, 20g Keju Mozzarella, 0.1 Pack Kulit Pangsit'
+        image: './img/menu-1.webp',
+        desc: 'Dimsum ayam udang lembut dengan saus mentai aburi dan lelehan keju mozzarella.'
       },
       {
         id: 2,
         name: 'Dimsum Goreng Keju Lumer',
         tag: 'Crispy',
         price: 30000,
-        desc: 'Kulit pangsit renyah berisi ayam cincang gurih dan keju lumer.',
-        bomHint: '45g Fillet Ayam, 20g Keju Mozzarella, 0.1 Pack Kulit Pangsit'
+        image: './img/menu-2.webp',
+        desc: 'Kulit pangsit renyah berisi ayam cincang gurih dan keju lumer.'
       },
       {
         id: 3,
         name: 'Dimsum Mentai Tart',
         tag: 'Special',
         price: 38000,
-        desc: 'Sajian dimsum tart panggang saus mentai smokey porsi spesial.',
-        bomHint: '70g Fillet Ayam, 20g Udang Kupas, 25g Keju Mozzarella, 0.2 Pack Kulit Pangsit'
+        image: './img/menu-3.webp',
+        desc: 'Sajian dimsum tart panggang saus mentai smokey porsi spesial.'
       },
       {
         id: 4,
         name: 'Dimsum Nori',
         tag: 'Klasik',
         price: 28000,
-        desc: 'Dimsum kukus balutan rumput laut nori gurih rendah lemak.',
-        bomHint: '45g Fillet Ayam, 15g Udang Kupas, 0.1 Pack Kulit Pangsit'
+        image: './img/menu-4.webp',
+        desc: 'Dimsum kukus balutan rumput laut nori gurih rendah lemak.'
       },
       {
         id: 5,
         name: 'Dimsum Cheese Melt',
         tag: 'Favorit',
         price: 33000,
-        desc: 'Kombinasi daging ayam udang kukus dengan saus keju creamy hangat.',
-        bomHint: '50g Fillet Ayam, 15g Udang Kupas, 25g Keju Mozzarella, 0.1 Pack Kulit Pangsit'
+        image: './img/menu-5.webp',
+        desc: 'Kombinasi daging ayam udang kukus dengan saus keju creamy hangat.'
       }
     ],
     branchInventory: {

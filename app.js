@@ -247,19 +247,20 @@ function renderCustomer() {
   const ratedOrders = appState.orders.filter((o) => Number(o.rating) > 0);
   const avgAll = ratedOrders.length ? (ratedOrders.reduce((s, o) => s + Number(o.rating), 0) / ratedOrders.length).toFixed(1) : 'Baru';
 
-  $('productGrid').innerHTML = appState.products.map((p) => {
+  $('productGrid').innerHTML = appState.products.map((p, idx) => {
     const finalPrice = Math.round(p.price * (1 - discPct / 100));
     const inCart = cart.find((c) => c.productId === p.id);
     const qty = inCart ? inCart.qty : 0;
+    const imgSrc = p.image || `./img/menu-${p.id}.webp`;
     return `
       <article class="product-card">
         <div>
+          <img class="product-img" src="${esc(imgSrc)}" alt="${esc(p.name)}" width="640" height="400" ${idx > 1 ? 'loading="lazy"' : ''} decoding="async" onerror="this.style.display='none'" />
           <div class="product-head">
             <h3>${esc(p.name)}</h3>
             <span class="badge badge-amber">${esc(p.tag)}</span>
           </div>
           <p class="product-desc">${esc(p.desc)}</p>
-          <div class="product-bom">Resep/Porsi: ${esc(p.bomHint)}</div>
         </div>
         <div>
           <div style="font-size:0.78rem; color:var(--amber-bright); margin-bottom:6px;">★ Rating Toko: <span class="num">${esc(avgAll)}</span></div>
