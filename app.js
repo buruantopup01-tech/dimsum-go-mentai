@@ -1,7 +1,8 @@
 import { loadState, saveState, resetState, getCloudConfig, saveCloudConfig } from './db.js';
 
+const ENTRY = document.body.dataset.entry || 'customer';
 let appState = null;
-let currentRole = 'customer';
+let currentRole = ENTRY === 'staff' ? 'locked' : 'customer';
 let unlocked = { adminBranch: null, isOwner: false };
 let activeAdminTab = 'orders';
 let activePromoCode = '';
@@ -90,9 +91,13 @@ async function initApp() {
 
 function populateBranchSelects() {
   const opts = appState.branches.map((b) => `<option value="${esc(b.id)}">${esc(b.name)} (${esc(b.area)})</option>`).join('');
-  $('customerBranchSelect').innerHTML = opts;
-  $('customerBranchSelect').value = selectedCustomerBranch;
-  $('adminBranchSelect').innerHTML = opts;
+  if ($('customerBranchSelect')) {
+    $('customerBranchSelect').innerHTML = opts;
+    $('customerBranchSelect').value = selectedCustomerBranch;
+  }
+  if ($('adminBranchSelect')) {
+    $('adminBranchSelect').innerHTML = opts;
+  }
 }
 
 async function persistAndRender() {
@@ -156,24 +161,34 @@ function handlePinSubmit(e) {
 
 function lockAccess() {
   unlocked = { adminBranch: null, isOwner: false };
-  currentRole = 'customer';
+  currentRole = ENTRY === 'staff' ? 'locked' : 'customer';
   showToast('Akses internal dikunci kembali.');
   renderAll();
+  if (ENTRY === 'staff') {
+    $('pinErrorText').classList.add('hidden');
+    $('pinCodeInput').value = '';
+    $('pinModal').classList.remove('hidden');
+  }
 }
 
 // ==================== RENDERING ====================
 function renderAll() {
-  $('viewCustomer').classList.toggle('hidden', currentRole !== 'customer');
+  if (ENTRY === 'customer') {
+    renderCustomer();
+    return;
+  }
+
+  const isStaffUnlocked = Boolean(unlocked.adminBranch || unlocked.isOwner);
   $('viewAdmin').classList.toggle('hidden', currentRole !== 'admin');
   $('viewOwner').classList.toggle('hidden', currentRole !== 'owner');
-  $('lockRoleBtn').classList.toggle('hidden', !unlocked.adminBranch && !unlocked.isOwner);
+  $('staffLockedPlaceholder').classList.toggle('hidden', isStaffUnlocked && (currentRole === 'admin' || currentRole === 'owner'));
+  $('lockRoleBtn').classList.toggle('hidden', !isStaffUnlocked);
 
   document.querySelectorAll('[data-role-tab]').forEach((btn) => {
     const r = btn.dataset.roleTab;
     btn.className = 'role-btn' + (r === currentRole ? ` active-${r}` : '');
   });
 
-  if (currentRole === 'customer') renderCustomer();
   if (currentRole === 'admin') renderAdmin();
   if (currentRole === 'owner') renderOwner();
 }
@@ -715,10 +730,11 @@ async function handleReturSubmit(e) {
 
 // ==================== EVENT BINDINGS ====================
 function bindEvents() {
-  document.querySelectorAll('[data-role-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => requestRoleSwitch(btn.dataset.roleTab));
-  });
-  $('lockRoleBtn').addEventListener('click', lockAccess);
+  if (ENTRY === 'customer') bindCustomerEvents();
+  else bindStaffEvents();
+}
+
+function bindCustomerEvents() {
 
   // Promo Gate
   document.querySelectorAll('[data-sample-code]').forEach((btn) => {
@@ -840,6 +856,18 @@ function bindEvents() {
     $('ratingModal').classList.add('hidden');
     await persistAndRender();
     showToast('Terima kasih! Ulasan dan pesanan telah masuk ke Admin Cabang & Owner.');
+  });
+}
+
+function bindStaffEvents() {
+  document.querySelectorAll('[data-role-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => requestRoleSwitch(btn.dataset.roleTab));
+  });
+  $('lockRoleBtn').addEventListener('click', lockAccess);
+  $('openPinAgainBtn').addEventListener('click', () => {
+    $('pinErrorText').classList.add('hidden');
+    $('pinCodeInput').value = '';
+    $('pinModal').classList.remove('hidden');
   });
 
   // PIN modal

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#d97706" />
+  <title>Portal Internal — Owner &amp; Admin Cabang Dimsum Go Mentai Bali</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./img/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body data-entry="staff">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="./img/icon-192.png" alt="Logo Dimsum Go Mentai" />
+        <div>
+          <h1>PORTAL INTERNAL — DIMSUM GO MENTAI BALI</h1>
+          <p>Akses Owner &amp; Admin Cabang (Kuta / Denpasar)</p>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <span id="syncBadge" class="badge badge-muted">Memuat...</span>
+        <div class="role-tabs" role="tablist">
+          <button type="button" class="role-btn" data-role-tab="admin">Admin Cabang</button>
+          <button type="button" class="role-btn" data-role-tab="owner">Owner</button>
+        </div>
+        <button id="lockRoleBtn" type="button" class="btn btn-ghost btn-sm">Ganti Akun / Kunci</button>
+        <a href="./index.html" class="btn btn-ghost btn-sm" style="text-decoration:none;">Buka Link Konsumen</a>
+      </div>
+    </div>
+  </header>
+
+  <div id="offlineBanner" class="container hidden" style="padding-bottom: 0;">
+    <div class="alert-box alert-warn">
+      <span><strong>Mode Offline Aktif:</strong> Perubahan lokal akan disimpan di perangkat ini.</span>
+    </div>
+  </div>
+
+  <main class="container">
+    <!-- ==================== VIEW: ADMIN CABANG ==================== -->
+    <section id="viewAdmin" class="hidden">
+      <div class="hero-banner hero-admin">
+        <div>
+          <span class="badge" style="background: rgba(255,255,255,0.2); color: #fff;">ADMIN CABANG &amp; PRODUKSI</span>
+          <h2 id="adminBranchTitle">Operasional Cabang</h2>
+          <p>Update stok BOM manual dari pesanan masuk, pantau Safety Stock, audit QC kualitatif, dan kelola PO serta Retur Supplier.</p>
+        </div>
+        <div id="adminBranchSwitchWrap" class="hidden" style="min-width: 210px;">
+          <select id="adminBranchSelect"></select>
+        </div>
+      </div>
+
+      <div class="subtabs">
+        <button type="button" class="subtab active" data-admin-tab="orders">Pesanan Masuk &amp; Update BOM Manual</button>
+        <button type="button" class="subtab" data-admin-tab="stock">Stok Bahan, Safety Stock &amp; QC</button>
+        <button type="button" class="subtab" data-admin-tab="po">PO Supplier, Penerimaan 1:1 &amp; Retur</button>
+      </div>
+
+      <div id="adminPanelOrders" class="card">
+        <h3 style="margin: 0 0 6px;">Daftar Pesanan Online Masuk</h3>
+        <p style="margin: 0 0 14px; font-size: 0.83rem; color: var(--muted);">
+          Saat pesanan masuk, admin cabang memeriksa bahan terpakai dan menginput pengurangan stok BOM secara manual.
+        </p>
+        <div id="adminOrdersList"></div>
+      </div>
+
+      <div id="adminPanelStock" class="card hidden">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px;">
+          <div>
+            <h3 style="margin: 0 0 4px;">Stok Bahan Baku &amp; Evaluasi Mutu Kualitatif</h3>
+            <p style="margin: 0; font-size: 0.82rem; color: var(--muted);">
+              Mengubah mutu bahan menjadi <strong>Rusak / Reject</strong> akan langsung membuka form Retur Supplier secara otomatis.
+            </p>
+          </div>
+          <button id="autoPoCriticalBtn" type="button" class="btn btn-amber btn-sm">Buat PO Semua Bahan Kritis</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Bahan Baku</th>
+                <th>Stok Fisik</th>
+                <th>Safety Stock</th>
+                <th>Status Stok</th>
+                <th>Mutu Kualitatif (QC)</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminStockBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="adminPanelPo" class="grid-2 hidden">
+        <div class="card">
+          <h3 style="margin: 0 0 10px;">Purchase Order &amp; Penerimaan Barang (1:1)</h3>
+          <div id="adminPoList"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin: 0 0 10px;">Riwayat Retur Supplier (Otomatis Reject / 1:1)</h3>
+          <div id="adminReturnsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: OWNER ==================== -->
+    <section id="viewOwner" class="hidden">
+      <div id="ownerAlertsWrap"></div>
+
+      <div class="hero-banner hero-owner">
+        <div>
+          <span class="badge" style="background: rgba(255,255,255,0.2); color: #fff;">OWNER COMMAND CENTER</span>
+          <h2>Dasbor Pemilik — Analitik SMM, Mutu &amp; Laba Rugi 2 Cabang</h2>
+          <p>Pantau omzet kode promo, rating konsumen, stok kritis dua cabang, serta kampanye SMM yang merugi.</p>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button id="openCloudModalBtn" type="button" class="btn btn-ghost btn-sm">Pengaturan Cloud DB</button>
+          <button id="resetDemoBtn" type="button" class="btn btn-rose btn-sm">Reset Data Demo</button>
+        </div>
+      </div>
+
+      <div id="ownerKpiGrid" class="grid-kpi"></div>
+
+      <div class="grid-2" style="margin-bottom: 18px;">
+        <div class="card">
+          <h3 style="margin: 0 0 12px;">Efektivitas Kode Promo &amp; ROI Kampanye SMM</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kode Promo</th>
+                  <th>Platform</th>
+                  <th>Diskon</th>
+                  <th>Biaya Iklan</th>
+                  <th>Transaksi &amp; Omzet</th>
+                  <th>Laba / Rugi</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="ownerSmmBody"></tbody>
+            </table>
+          </div>
+          <form id="addCampaignForm" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px;">
+            <input id="newPromoCode" type="text" placeholder="Kode (mis. IG-NEW10)" required />
+            <input id="newPromoPlatform" type="text" placeholder="Platform (IG/TikTok)" required />
+            <input id="newPromoDiscount" type="number" min="0" max="90" placeholder="Diskon %" required />
+            <input id="newPromoSpend" type="number" min="0" placeholder="Biaya Iklan Rp" required />
+            <button type="submit" class="btn btn-emerald btn-sm">+ Tambah Promo</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 style="margin: 0 0 12px;">Penjualan per Menu &amp; Ulasan Konsumen</h3>
+          <div class="table-wrap" style="margin-bottom: 14px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Menu Dimsum</th>
+                  <th>Porsi Terjual</th>
+                  <th>Omzet Kotor</th>
+                </tr>
+              </thead>
+              <tbody id="ownerMenuBody"></tbody>
+            </table>
+          </div>
+          <h4 style="margin: 0 0 8px; font-size: 0.9rem; color: var(--muted);">Ulasan &amp; Rating Terbaru</h4>
+          <div id="ownerReviewsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="staffLockedPlaceholder" class="card" style="max-width:520px; margin: 40px auto; text-align:center;">
+      <h2 style="margin:0 0 8px;">Akses Internal Terkunci</h2>
+      <p style="margin:0 0 14px; color:var(--muted); font-size:0.86rem;">Silakan login memakai PIN Owner atau Admin Cabang untuk mengelola operasional.</p>
+      <button id="openPinAgainBtn" type="button" class="btn btn-amber">Buka Login PIN</button>
+    </section>
+  </main>
+
+  <!-- Modal: Role PIN Gate -->
+  <div id="pinModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div style="text-align:center; margin-bottom:10px;">
+        <img src="./img/icon-192.png" alt="Dimsum Go Mentai" style="width: 52px; height: 52px; border-radius: 12px; margin-bottom: 6px;" />
+        <h2 id="pinModalTitle" style="margin: 0 0 4px;">Login Portal Owner &amp; Admin Cabang</h2>
+        <p style="margin: 0; font-size: 0.82rem; color: var(--muted);">
+          Link khusus manajemen cabang (Kuta/Denpasar) dan Owner.
+        </p>
+      </div>
+      <form id="pinForm" style="display: grid; gap: 10px;">
+        <div>
+          <label class="field-label" for="pinAccountSelect">Pilih Akun Akses</label>
+          <select id="pinAccountSelect">
+            <option value="kuta">Admin Cabang Kuta</option>
+            <option value="denpasar">Admin Cabang Denpasar</option>
+            <option value="owner">Owner Dimsum Go Mentai</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="pinCodeInput">PIN Akses</label>
+          <input id="pinCodeInput" type="password" placeholder="Masukkan PIN..." required />
+        </div>
+        <div id="pinErrorText" class="hidden" style="color: var(--rose-bright); font-size: 0.8rem; font-weight: 700;"></div>
+        <div style="font-size: 0.75rem; color: var(--muted); background: var(--surface-2); padding: 8px 10px; border-radius: 8px;">
+          PIN Demo Tugas Kuliah: Kuta <code>1111</code> | Denpasar <code>2222</code> | Owner <code>9999</code>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="submit" class="btn btn-sky" style="flex: 1;">Masuk</button>
+          <button id="cancelPinBtn" type="button" class="btn btn-ghost">Tutup</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Manual BOM Stock Deduction -->
+  <div id="bomModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-wide">
+      <h2 style="margin: 0 0 4px;">Update Stok BOM Manual — <span id="bomOrderId"></span></h2>
+      <p id="bomOrderSummary" style="margin: 0 0 12px; font-size: 0.82rem; color: var(--muted);"></p>
+      <form id="bomForm" style="display: grid; gap: 10px;">
+        <div id="bomFieldsContainer" style="display: grid; gap: 8px;"></div>
+        <div style="display: flex; gap: 8px; margin-top: 6px;">
+          <button type="submit" class="btn btn-amber" style="flex: 1;">Simpan Pemotongan Stok Manual</button>
+          <button id="cancelBomBtn" type="button" class="btn btn-ghost">Tutup</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: PO Goods Receipt (1:1) -->
+  <div id="receiptModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 style="margin: 0 0 6px;">Penerimaan Barang PO (1:1)</h2>
+      <p id="receiptPoInfo" style="margin: 0 0 12px; font-size: 0.82rem; color: var(--muted);"></p>
+      <form id="receiptForm" style="display: grid; gap: 10px;">
+        <div>
+          <label class="field-label" for="receiptQtyInput">Jumlah Diterima Layak/Fisik</label>
+          <input id="receiptQtyInput" type="number" step="0.1" min="0" required />
+        </div>
+        <div>
+          <label class="field-label" for="receiptQcSelect">Hasil Audit QC Kualitatif</label>
+          <select id="receiptQcSelect">
+            <option value="Sangat Segar">Sangat Segar (Tambah ke Stok)</option>
+            <option value="Layak Pakai">Layak Pakai (Tambah ke Stok)</option>
+            <option value="Rusak / Reject">Rusak / Reject (Otomatis Retur Supplier)</option>
+          </select>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="submit" class="btn btn-emerald" style="flex: 1;">Simpan Penerimaan (1:1)</button>
+          <button id="cancelReceiptBtn" type="button" class="btn btn-ghost">Batal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Auto Retur Supplier -->
+  <div id="returModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <span class="badge badge-rose" style="margin-bottom: 6px;">AUTO-REDIRECT RETUR SUPPLIER</span>
+      <h2 style="margin: 0 0 6px;">Form Retur Bahan Rusak / Reject</h2>
+      <p id="returSubtitle" style="margin: 0 0 12px; font-size: 0.82rem; color: var(--muted);"></p>
+      <form id="returForm" style="display: grid; gap: 10px;">
+        <div>
+          <label class="field-label" for="returSupplierInput">Supplier Tujuan</label>
+          <input id="returSupplierInput" type="text" required />
+        </div>
+        <div>
+          <label class="field-label" for="returQtyInput">Jumlah Bahan Diretur</label>
+          <input id="returQtyInput" type="number" step="0.1" min="0.1" required />
+        </div>
+        <div>
+          <label class="field-label" for="returReasonInput">Alasan Kerusakan (QC Kualitatif)</label>
+          <input id="returReasonInput" type="text" placeholder="Contoh: Bau tidak segar / kemasan pecah" required />
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="submit" class="btn btn-rose" style="flex: 1;">Kirim Dokumen Retur Supplier</button>
+          <button id="cancelReturBtn" type="button" class="btn btn-ghost">Batal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Cloud DB Setup (Supabase Free Tier) -->
+  <div id="cloudModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-wide">
+      <h2 style="margin: 0 0 6px;">Pengaturan Cloud Database Gratis (Supabase)</h2>
+      <p style="margin: 0 0 12px; font-size: 0.82rem; color: var(--muted);">
+        Tanpa konfigurasi ini, web memakai penyimpanan lokal perangkat (<code>localStorage</code>). Untuk sinkronisasi transaksi antar HP/laptop, buat proyek gratis di Supabase, jalankan <code>supabase_schema.sql</code> di SQL Editor, lalu tempel URL &amp; Anon Key di bawah:
+      </p>
+      <form id="cloudForm" style="display: grid; gap: 10px;">
+        <div>
+          <label class="field-label" for="cloudUrlInput">Supabase Project URL</label>
+          <input id="cloudUrlInput" type="text" placeholder="https://xxxxx.supabase.co" />
+        </div>
+        <div>
+          <label class="field-label" for="cloudKeyInput">Supabase Anon Public Key</label>
+          <input id="cloudKeyInput" type="text" placeholder="eyJhbGciOi..." />
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="submit" class="btn btn-emerald" style="flex: 1;">Simpan &amp; Sinkronkan</button>
+          <button id="clearCloudBtn" type="button" class="btn btn-ghost">Pakai Mode Lokal</button>
+          <button id="closeCloudBtn" type="button" class="btn btn-ghost">Tutup</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./config.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
