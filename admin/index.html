@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#0b1220" />
+  <meta name="theme-color" content="#121110" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="../img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="../img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="../img/icon-192.png" />
-  <link rel="stylesheet" href="../styles.css" />
+  <link rel="stylesheet" href="../styles.css?v=9" />
 </head>
 <body data-entry="staff">
   <header class="topbar">
@@ -29,7 +29,7 @@
       </div>
 
       <div class="nav-group">
-        <span id="syncBadge" class="badge badge-muted">Memuat…</span>
+        <span id="syncBadge" class="meta-status"><span class="status-dot"></span>Memuat…</span>
         <div class="role-tabs" role="tablist" aria-label="Peran akses internal">
           <button type="button" class="role-btn" role="tab" aria-selected="false" data-role-tab="admin">Admin Cabang</button>
           <button type="button" class="role-btn" role="tab" aria-selected="false" data-role-tab="owner">Owner</button>
@@ -51,7 +51,7 @@
     <section id="viewAdmin" class="hidden" aria-label="Portal Admin Cabang">
       <div class="hero-banner hero-admin">
         <div>
-          <span class="badge hero-badge">Admin Cabang &amp; Produksi</span>
+          <span class="badge hero-badge">Operasional Cabang</span>
           <h2 id="adminBranchTitle">Operasional Cabang</h2>
           <p>Update stok BOM manual dari pesanan masuk, pantau Safety Stock, audit QC kualitatif, dan kelola PO serta Retur Supplier.</p>
         </div>
@@ -120,7 +120,7 @@
 
       <div class="hero-banner hero-owner">
         <div>
-          <span class="badge hero-badge">Owner Command Center</span>
+          <span class="badge hero-badge">Pemilik &amp; Analitik</span>
           <h2>Dasbor Pemilik — SMM, Mutu &amp; Laba Rugi</h2>
           <p>Pantau omzet kode promo, rating konsumen, stok kritis dua cabang, serta kampanye SMM yang merugi.</p>
         </div>
@@ -330,6 +330,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="../config.js"></script>
-  <script type="module" src="../app.js"></script>
+  <script type="module" src="../app.js?v=9"></script>
 </body>
 </html>

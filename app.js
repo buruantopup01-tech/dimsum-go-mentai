@@ -69,16 +69,14 @@ function closeModal(modalId) {
 
 function updateSyncBadge(mode, syncError) {
   const b = $('syncBadge');
+  b.className = 'meta-status';
   if (mode === 'cloud') {
-    b.className = 'badge badge-emerald';
-    b.textContent = 'Cloud Sync Aktif';
+    b.innerHTML = '<span class="status-dot ok" aria-hidden="true"></span>Cloud Sync Aktif';
   } else if (mode === 'local-fallback') {
-    b.className = 'badge badge-amber';
-    b.textContent = 'Mode Lokal (Cloud Gagal)';
+    b.innerHTML = '<span class="status-dot warn" aria-hidden="true"></span>Mode Lokal (Cloud Gagal)';
     b.title = syncError || '';
   } else {
-    b.className = 'badge badge-sky';
-    b.textContent = 'Mode Lokal';
+    b.innerHTML = '<span class="status-dot" aria-hidden="true"></span>Mode Lokal';
   }
 }
 
@@ -263,18 +261,18 @@ function renderCustomer() {
           <p class="product-desc">${esc(p.desc)}</p>
         </div>
         <div>
-          <div style="font-size:0.78rem; color:var(--amber-bright); margin-bottom:6px;">★ Rating Toko: <span class="num">${esc(avgAll)}</span></div>
+          <div style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Rating Toko <span class="num" style="color:var(--text); font-weight:500;">${esc(avgAll)}</span></div>
           <div class="price-row">
             <div>
               ${discPct > 0 ? `<span class="price-strike">${fmtRp(p.price)}</span>` : ''}
               <span class="price-final">${fmtRp(finalPrice)}</span>
             </div>
             ${qty === 0
-              ? `<button type="button" class="btn btn-sky btn-sm" data-add-cart="${p.id}" aria-label="Tambah ${esc(p.name)}">+ Pesan</button>`
+              ? `<button type="button" class="btn btn-accent btn-sm" data-add-cart="${p.id}" aria-label="Tambah ${esc(p.name)}">+ Pesan</button>`
               : `<div style="display:flex; align-items:center; gap:6px;">
                    <button type="button" class="btn btn-ghost btn-icon" data-dec-cart="${p.id}" aria-label="Kurangi ${esc(p.name)}">−</button>
                    <strong class="num" style="min-width:20px; text-align:center;">${qty}</strong>
-                   <button type="button" class="btn btn-sky btn-icon" data-inc-cart="${p.id}" aria-label="Tambah ${esc(p.name)}">+</button>
+                   <button type="button" class="btn btn-accent btn-icon" data-inc-cart="${p.id}" aria-label="Tambah ${esc(p.name)}">+</button>
                  </div>`
             }
           </div>
@@ -492,14 +490,14 @@ function renderOwner() {
   const kitchenStatus = hasReject ? 'Perlu Tindakan (Ada Reject)' : (allQc.every((q) => q === 'Sangat Segar') ? 'Sangat Segar' : 'Layak Pakai');
 
   $('ownerKpiGrid').innerHTML = `
-    <div class="card">
+    <div class="card kpi-lead">
       <div class="kpi-sub">Total Pendapatan (2 Cabang)</div>
       <div class="kpi-val" style="color:var(--emerald-bright);">${fmtRp(totalRev)}</div>
       <div class="kpi-sub num">Kuta: ${fmtRp(kutaRev)} | Denpasar: ${fmtRp(dpsRev)}</div>
     </div>
     <div class="card">
       <div class="kpi-sub">Pesanan &amp; Kepuasan</div>
-      <div class="kpi-val" style="color:var(--sky-bright);">${appState.orders.length} Order (★ ${esc(avgRating)})</div>
+      <div class="kpi-val" style="color:var(--text);">${appState.orders.length} Order (${esc(avgRating)}/5)</div>
       <div class="kpi-sub">Dari ${rated.length} ulasan pelanggan</div>
     </div>
     <div class="card">

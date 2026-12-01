@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#0b1220" />
+  <meta name="theme-color" content="#121110" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./img/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body data-entry="customer">
   <header class="topbar">
@@ -38,8 +38,7 @@
       </div>
 
       <div class="nav-group">
-        <span id="syncBadge" class="badge badge-muted">Memuat…</span>
-        <span class="badge badge-sky">Order Konsumen</span>
+        <span id="syncBadge" class="meta-status"><span class="status-dot"></span>Memuat…</span>
       </div>
     </div>
   </header>
@@ -80,11 +79,11 @@
           <div class="checkout-stack">
             <div>
               <label class="field-label" for="custNameInput">Nama Pemesan *</label>
-              <input id="custNameInput" name="customerName" type="text" autocomplete="name" maxlength="80" placeholder="Contoh: Putu Ayu" />
+              <input id="custNameInput" name="customerName" type="text" autocomplete="name" maxlength="80" placeholder="Putu Ayu" />
             </div>
             <div>
               <label class="field-label" for="custWaInput">No. WhatsApp *</label>
-              <input id="custWaInput" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Contoh: 081234567890" />
+              <input id="custWaInput" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="081234567890" />
             </div>
 
             <div class="summary-box">
@@ -116,21 +115,21 @@
     <div class="modal-card">
       <div style="text-align: center; margin-bottom: 16px;">
         <img src="./img/icon-192.png" alt="Dimsum Go Mentai" width="58" height="58" class="modal-logo" />
-        <h2 id="promoModalTitle" style="margin: 0 0 6px; font-size: 1.25rem;">Masukkan Kode Promo SMM</h2>
+        <h2 id="promoModalTitle" style="margin: 0 0 6px; font-size: 1.25rem;">Masukkan Kode Promo</h2>
         <p style="margin: 0; font-size: 0.85rem; color: var(--muted);">
-          Isi kode promo dari bio IG, TikTok, atau WhatsApp sebelum memesan. Kode dapat dipakai berulang kali selama aktif.
+          Masukkan kode dari bio IG, TikTok, atau WhatsApp sebelum memilih menu.
         </p>
       </div>
       <form id="promoForm" class="form-stack">
         <label class="sr-only" for="promoInput">Kode Promo SMM</label>
-        <input id="promoInput" name="promoCode" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Contoh: IG-MENTAI15" class="promo-input" required />
+        <input id="promoInput" name="promoCode" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="IG-MENTAI15" class="promo-input" required />
         <div class="sample-chips">
-          <span class="chips-label">Contoh cepat:</span>
+          <span class="chips-label">Contoh:</span>
           <button type="button" class="chip-btn" data-sample-code="IG-MENTAI15">IG-MENTAI15</button>
           <button type="button" class="chip-btn" data-sample-code="TT-LUMER20">TT-LUMER20</button>
           <button type="button" class="chip-btn" data-sample-code="WA-VIP10">WA-VIP10</button>
         </div>
-        <button type="submit" class="btn btn-sky">Gunakan Kode &amp; Lanjut</button>
+        <button type="submit" class="btn btn-accent">Gunakan Kode &amp; Lanjut</button>
         <button id="cancelPromoBtn" type="button" class="btn btn-ghost hidden">Batal</button>
       </form>
     </div>
@@ -187,6 +186,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./config.js"></script>
-  <script type="module" src="./app.js?v=7"></script>
+  <script type="module" src="./app.js?v=9"></script>
 </body>
 </html>
