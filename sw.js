@@ -1,8 +1,9 @@
-const CACHE_NAME = 'dimsum-go-mentai-v4';
+const CACHE_NAME = 'dimsum-go-mentai-v6';
 const ASSETS = [
   './',
   './index.html',
-  './admin.html',
+  './admin/',
+  './admin/index.html',
   './styles.css',
   './config.js',
   './db.js',
@@ -33,8 +34,10 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        if (res && res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
         return res;
       })
       .catch(() => caches.match(req))

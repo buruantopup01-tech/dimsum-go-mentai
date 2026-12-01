@@ -14,8 +14,16 @@ let pendingBomOrderId = null;
 let pendingReceiptPoNo = null;
 let pendingReturDraft = null;
 let toastTimer = null;
+let idSeq = 0;
+let lastFocusedBeforeModal = null;
 
 const $ = (id) => document.getElementById(id);
+
+function uid(prefix) {
+  idSeq = (idSeq + 1) % 100;
+  const stamp = Date.now().toString(36).toUpperCase().slice(-5);
+  return `${prefix}-${stamp}${String(idSeq).padStart(2, '0')}`;
+}
 
 function esc(val) {
   return String(val ?? '')
@@ -38,6 +46,27 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.add('hidden'), 3600);
 }
 
+function openModal(modalId, focusSelector) {
+  const modal = $(modalId);
+  if (!modal) return;
+  if (!document.querySelector('.modal-backdrop:not(.hidden)')) {
+    lastFocusedBeforeModal = document.activeElement;
+  }
+  modal.classList.remove('hidden');
+  const target = focusSelector ? modal.querySelector(focusSelector) : modal.querySelector('input, select, button, textarea');
+  if (target) setTimeout(() => target.focus(), 10);
+}
+
+function closeModal(modalId) {
+  const modal = $(modalId);
+  if (!modal) return;
+  modal.classList.add('hidden');
+  if (!document.querySelector('.modal-backdrop:not(.hidden)') && lastFocusedBeforeModal?.focus) {
+    lastFocusedBeforeModal.focus();
+    lastFocusedBeforeModal = null;
+  }
+}
+
 function updateSyncBadge(mode, syncError) {
   const b = $('syncBadge');
   if (mode === 'cloud') {
@@ -45,11 +74,11 @@ function updateSyncBadge(mode, syncError) {
     b.textContent = 'Cloud Sync Aktif';
   } else if (mode === 'local-fallback') {
     b.className = 'badge badge-amber';
-    b.textContent = 'Fallback Lokal (Cek Cloud)';
+    b.textContent = 'Mode Lokal (Cloud Gagal)';
     b.title = syncError || '';
   } else {
     b.className = 'badge badge-sky';
-    b.textContent = 'Mode Lokal (Gratis)';
+    b.textContent = 'Mode Lokal';
   }
 }
 
@@ -71,7 +100,9 @@ function branchName(branchId) {
 // ==================== INITIALIZATION ====================
 async function initApp() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register(new URL('./sw.js', import.meta.url).href, {
+      scope: new URL('./', import.meta.url).href
+    }).catch(() => {});
   }
   const updateOnlineStatus = () => {
     $('offlineBanner').classList.toggle('hidden', navigator.onLine);
@@ -108,11 +139,6 @@ async function persistAndRender() {
 
 // ==================== ROLE NAVIGATION & PIN AUTH ====================
 function requestRoleSwitch(targetRole) {
-  if (targetRole === 'customer') {
-    currentRole = 'customer';
-    renderAll();
-    return;
-  }
   if (targetRole === 'admin' && (unlocked.adminBranch || unlocked.isOwner)) {
     currentRole = 'admin';
     renderAll();
@@ -126,21 +152,23 @@ function requestRoleSwitch(targetRole) {
 
   $('pinErrorText').classList.add('hidden');
   $('pinCodeInput').value = '';
-  $('pinModalTitle').textContent = targetRole === 'owner' ? 'Login Owner Dimsum Go Mentai' : 'Login Admin Cabang';
+  $('pinModalTitle').textContent = targetRole === 'owner' ? 'Login Owner Dimsum Mentai' : 'Login Admin Cabang';
   $('pinAccountSelect').value = targetRole === 'owner' ? 'owner' : 'kuta';
   $('pinModal').dataset.targetRole = targetRole;
-  $('pinModal').classList.remove('hidden');
+  openModal('pinModal', '#pinCodeInput');
 }
 
 function handlePinSubmit(e) {
   e.preventDefault();
   const account = $('pinAccountSelect').value;
   const pin = $('pinCodeInput').value.trim();
+  // shortcut: client-side academic demo PINs (no server auth on GitHub Pages); replace with Supabase Auth before real multi-outlet production.
   const pins = (window.DIMSUM_CONFIG && window.DIMSUM_CONFIG.ADMIN_PINS) || { kuta: '1111', denpasar: '2222', owner: '9999' };
 
   if (pin !== pins[account]) {
-    $('pinErrorText').textContent = 'PIN salah. Periksa PIN untuk akun yang dipilih.';
+    $('pinErrorText').textContent = 'PIN salah. Periksa kembali PIN akun yang dipilih.';
     $('pinErrorText').classList.remove('hidden');
+    $('pinCodeInput').focus();
     return;
   }
 
@@ -154,21 +182,19 @@ function handlePinSubmit(e) {
     currentRole = 'admin';
   }
 
-  $('pinModal').classList.add('hidden');
+  closeModal('pinModal');
   showToast(account === 'owner' ? 'Akses Owner dibuka.' : `Akses ${branchName(account)} dibuka.`);
   renderAll();
 }
 
 function lockAccess() {
   unlocked = { adminBranch: null, isOwner: false };
-  currentRole = ENTRY === 'staff' ? 'locked' : 'customer';
+  currentRole = 'locked';
   showToast('Akses internal dikunci kembali.');
   renderAll();
-  if (ENTRY === 'staff') {
-    $('pinErrorText').classList.add('hidden');
-    $('pinCodeInput').value = '';
-    $('pinModal').classList.remove('hidden');
-  }
+  $('pinErrorText').classList.add('hidden');
+  $('pinCodeInput').value = '';
+  openModal('pinModal', '#pinCodeInput');
 }
 
 // ==================== RENDERING ====================
@@ -186,7 +212,9 @@ function renderAll() {
 
   document.querySelectorAll('[data-role-tab]').forEach((btn) => {
     const r = btn.dataset.roleTab;
-    btn.className = 'role-btn' + (r === currentRole ? ` active-${r}` : '');
+    const isActive = r === currentRole;
+    btn.className = 'role-btn' + (isActive ? ` active-${r}` : '');
+    btn.setAttribute('aria-selected', String(isActive));
   });
 
   if (currentRole === 'admin') renderAdmin();
@@ -197,23 +225,25 @@ function renderAll() {
 function renderCustomer() {
   const promoModalOpen = !activePromoCode;
   $('promoModal').classList.toggle('hidden', !promoModalOpen);
+  if ($('cancelPromoBtn')) {
+    $('cancelPromoBtn').classList.toggle('hidden', promoModalOpen);
+  }
 
   const camp = findCampaign(activePromoCode);
   const discPct = getActiveDiscountPct();
-  $('activePromoBadge').textContent = activePromoCode ? `Kode Aktif: ${activePromoCode}` : 'Kode Promo: Wajib Diisi';
+  $('activePromoBadge').textContent = activePromoCode ? `Kode: ${activePromoCode}` : 'Kode Promo: Wajib Diisi';
   if (camp && camp.active) {
-    $('activePromoInfo').textContent = `Diskon ${camp.discountPct}% (${camp.platform}) — berlaku berulang kali`;
+    $('activePromoInfo').textContent = `Diskon ${camp.discountPct}% (${camp.platform}) — berlaku berulang`;
   } else if (camp && !camp.active) {
-    $('activePromoInfo').textContent = `Kampanye ${camp.code} sedang nonaktif (diskon 0%)`;
+    $('activePromoInfo').textContent = `Kampanye ${camp.code} nonaktif (diskon 0%)`;
   } else if (activePromoCode) {
-    $('activePromoInfo').textContent = 'Kode bebas terlacak untuk referensi SMM (diskon 0%)';
+    $('activePromoInfo').textContent = 'Kode bebas tercatat untuk pelacakan SMM (diskon 0%)';
   } else {
     $('activePromoInfo').textContent = '';
   }
 
   $('cartBranchLabel').textContent = branchName(selectedCustomerBranch);
 
-  // Average rating per product from customer orders
   const ratedOrders = appState.orders.filter((o) => Number(o.rating) > 0);
   const avgAll = ratedOrders.length ? (ratedOrders.reduce((s, o) => s + Number(o.rating), 0) / ratedOrders.length).toFixed(1) : 'Baru';
 
@@ -224,7 +254,7 @@ function renderCustomer() {
     return `
       <article class="product-card">
         <div>
-          <div style="display:flex; justify-content:space-between; align-items:start; gap:8px; margin-bottom:6px;">
+          <div class="product-head">
             <h3>${esc(p.name)}</h3>
             <span class="badge badge-amber">${esc(p.tag)}</span>
           </div>
@@ -232,18 +262,18 @@ function renderCustomer() {
           <div class="product-bom">Resep/Porsi: ${esc(p.bomHint)}</div>
         </div>
         <div>
-          <div style="font-size:0.75rem; color:var(--amber-bright); margin-bottom:6px;">★ Rating Toko: ${esc(avgAll)}</div>
+          <div style="font-size:0.78rem; color:var(--amber-bright); margin-bottom:6px;">★ Rating Toko: <span class="num">${esc(avgAll)}</span></div>
           <div class="price-row">
             <div>
               ${discPct > 0 ? `<span class="price-strike">${fmtRp(p.price)}</span>` : ''}
               <span class="price-final">${fmtRp(finalPrice)}</span>
             </div>
             ${qty === 0
-              ? `<button type="button" class="btn btn-sky btn-sm" data-add-cart="${p.id}">+ Pesan</button>`
+              ? `<button type="button" class="btn btn-sky btn-sm" data-add-cart="${p.id}" aria-label="Tambah ${esc(p.name)}">+ Pesan</button>`
               : `<div style="display:flex; align-items:center; gap:6px;">
-                   <button type="button" class="btn btn-ghost btn-sm" data-dec-cart="${p.id}">-</button>
-                   <strong>${qty}</strong>
-                   <button type="button" class="btn btn-sky btn-sm" data-inc-cart="${p.id}">+</button>
+                   <button type="button" class="btn btn-ghost btn-icon" data-dec-cart="${p.id}" aria-label="Kurangi ${esc(p.name)}">−</button>
+                   <strong class="num" style="min-width:20px; text-align:center;">${qty}</strong>
+                   <button type="button" class="btn btn-sky btn-icon" data-inc-cart="${p.id}" aria-label="Tambah ${esc(p.name)}">+</button>
                  </div>`
             }
           </div>
@@ -253,19 +283,19 @@ function renderCustomer() {
   }).join('');
 
   if (cart.length === 0) {
-    $('cartList').innerHTML = `<div style="text-align:center; padding:18px; color:var(--muted); border:1px dashed var(--border); border-radius:10px; font-size:0.84rem;">Keranjang cabang masih kosong.</div>`;
+    $('cartList').innerHTML = `<div style="text-align:center; padding:18px; color:var(--muted); border:1px dashed var(--border); border-radius:10px; font-size:0.85rem;">Keranjang masih kosong. Pilih menu dimsum di samping.</div>`;
   } else {
     $('cartList').innerHTML = cart.map((item) => {
       const unitFinal = Math.round(item.price * (1 - discPct / 100));
       return `
         <div class="cart-item">
           <div>
-            <div style="font-weight:700; font-size:0.85rem;">${esc(item.name)}</div>
-            <div style="font-size:0.76rem; color:var(--muted);">${item.qty} x ${fmtRp(unitFinal)}</div>
+            <div style="font-weight:700; font-size:0.88rem;">${esc(item.name)}</div>
+            <div class="num" style="font-size:0.78rem; color:var(--muted);">${item.qty} × ${fmtRp(unitFinal)}</div>
           </div>
-          <div style="display:flex; align-items:center; gap:6px;">
-            <strong style="font-size:0.86rem;">${fmtRp(unitFinal * item.qty)}</strong>
-            <button type="button" class="btn btn-ghost btn-sm" data-rm-cart="${item.productId}" aria-label="Hapus">✕</button>
+          <div class="cart-item-actions">
+            <strong class="num" style="font-size:0.88rem;">${fmtRp(unitFinal * item.qty)}</strong>
+            <button type="button" class="btn btn-ghost btn-icon" data-rm-cart="${item.productId}" aria-label="Hapus ${esc(item.name)}"><span aria-hidden="true">✕</span></button>
           </div>
         </div>
       `;
@@ -291,7 +321,9 @@ function renderAdmin() {
   $('adminBranchTitle').textContent = `Operasional ${branchName(bId)}`;
 
   document.querySelectorAll('[data-admin-tab]').forEach((t) => {
-    t.classList.toggle('active', t.dataset.adminTab === activeAdminTab);
+    const isActive = t.dataset.adminTab === activeAdminTab;
+    t.classList.toggle('active', isActive);
+    t.setAttribute('aria-selected', String(isActive));
   });
   $('adminPanelOrders').classList.toggle('hidden', activeAdminTab !== 'orders');
   $('adminPanelStock').classList.toggle('hidden', activeAdminTab !== 'stock');
@@ -320,10 +352,10 @@ function renderAdmin() {
               <tr>
                 <td><strong>${esc(o.id)}</strong></td>
                 <td>
-                  <div>${esc(o.customerName)} (${esc(o.whatsapp)})</div>
+                  <div style="overflow-wrap:anywhere;">${esc(o.customerName)} (${esc(o.whatsapp)})</div>
                   <span class="badge badge-sky">${esc(o.promoCode)}</span>
                 </td>
-                <td>${o.items.map((it) => `${esc(it.name)} x${it.qty}`).join('<br/>')}</td>
+                <td>${o.items.map((it) => `${esc(it.name)} ×${it.qty}`).join('<br/>')}</td>
                 <td><strong>${fmtRp(o.total)}</strong><br/><span class="badge badge-emerald">${esc(o.paymentStatus)}</span></td>
                 <td>${o.bomUpdated
                   ? `<span class="badge badge-emerald">BOM Sudah Dipotong</span>`
@@ -331,7 +363,7 @@ function renderAdmin() {
                 }</td>
                 <td>
                   <button type="button" class="btn ${o.bomUpdated ? 'btn-ghost' : 'btn-amber'} btn-sm" data-open-bom="${esc(o.id)}">
-                    ${o.bomUpdated ? 'Potong Lagi' : 'Update Stok BOM Manual'}
+                    ${o.bomUpdated ? 'Potong Lagi' : 'Update BOM Manual'}
                   </button>
                 </td>
               </tr>
@@ -351,20 +383,20 @@ function renderAdmin() {
     ).join('');
     return `
       <tr>
-        <td><strong>${esc(m.name)}</strong><br/><span style="font-size:0.75rem; color:var(--muted);">Supplier: ${esc(m.supplier)}</span></td>
-        <td style="min-width:130px;">
-          <div style="display:flex; align-items:center; gap:6px;">
-            <input type="number" step="0.1" min="0" value="${Number(m.qty)}" data-stock-qty="${esc(m.id)}" style="width:82px;" />
-            <span style="font-size:0.8rem; color:var(--muted);">${esc(m.unit)}</span>
+        <td><strong>${esc(m.name)}</strong><br/><span style="font-size:0.78rem; color:var(--muted);">Supplier: ${esc(m.supplier)}</span></td>
+        <td>
+          <div class="stock-qty-group">
+            <input type="number" inputmode="decimal" step="0.1" min="0" value="${Number(m.qty)}" data-stock-qty="${esc(m.id)}" aria-label="Stok fisik ${esc(m.name)}" class="stock-qty-input" />
+            <span style="font-size:0.82rem; color:var(--muted);">${esc(m.unit)}</span>
           </div>
         </td>
         <td>${Number(m.safety)} ${esc(m.unit)}</td>
         <td>${isCritical
-          ? `<span class="badge badge-rose">KRITIS (Order PO)</span>`
+          ? `<span class="badge badge-rose">Kritis (Order PO)</span>`
           : `<span class="badge badge-emerald">Aman</span>`
         }</td>
         <td>
-          <select data-stock-qc="${esc(m.id)}" style="min-width:165px;">
+          <select data-stock-qc="${esc(m.id)}" aria-label="Mutu QC ${esc(m.name)}" class="stock-qc-select">
             ${qcOptions}
           </select>
         </td>
@@ -382,15 +414,15 @@ function renderAdmin() {
     : branchPos.map((p) => {
       const hasReceipt = appState.goodsReceipts.some((r) => r.noPo === p.noPo);
       return `
-        <div class="cart-item" style="align-items:start;">
+        <div class="cart-item" style="align-items:flex-start;">
           <div>
-            <strong>${esc(p.noPo)}</strong> — ${esc(p.itemName)} (${p.qty} ${esc(p.unit)})
-            <div style="font-size:0.76rem; color:var(--muted);">Supplier: ${esc(p.supplier)} | Status: ${esc(p.status)}</div>
+            <strong>${esc(p.noPo)}</strong> — ${esc(p.itemName)} (<span class="num">${p.qty}</span> ${esc(p.unit)})
+            <div style="font-size:0.78rem; color:var(--muted);">Supplier: ${esc(p.supplier)} | Status: ${esc(p.status)}</div>
           </div>
-          <div>
+          <div style="flex-shrink:0;">
             ${hasReceipt
               ? `<span class="badge badge-emerald">Diterima (1:1)</span>`
-              : `<button type="button" class="btn btn-emerald btn-sm" data-open-receipt="${esc(p.noPo)}">Terima Barang (1:1)</button>`
+              : `<button type="button" class="btn btn-emerald btn-sm" data-open-receipt="${esc(p.noPo)}">Terima (1:1)</button>`
             }
           </div>
         </div>
@@ -403,8 +435,8 @@ function renderAdmin() {
     : branchReturns.map((ret) => `
         <div class="alert-box alert-danger" style="margin-bottom:8px;">
           <div>
-            <strong>${esc(ret.noRetur)}</strong> — ${esc(ret.itemName)} (${ret.qty} ${esc(ret.unit)})<br/>
-            <span style="font-size:0.78rem;">Ref: ${esc(ret.refNo)} | Supplier: ${esc(ret.supplier)} | Alasan: ${esc(ret.reason)}</span>
+            <strong>${esc(ret.noRetur)}</strong> — ${esc(ret.itemName)} (<span class="num">${ret.qty}</span> ${esc(ret.unit)})<br/>
+            <span style="font-size:0.8rem;">Ref: ${esc(ret.refNo)} | Supplier: ${esc(ret.supplier)} | Alasan: ${esc(ret.reason)}</span>
           </div>
           <span class="badge badge-rose">${esc(ret.status)}</span>
         </div>
@@ -413,7 +445,6 @@ function renderAdmin() {
 
 // -------------------- OWNER DASHBOARD RENDER --------------------
 function renderOwner() {
-  // 1. Dynamic Alerts (Rule 8)
   const alerts = [];
   for (const b of appState.branches) {
     const crits = (appState.branchInventory[b.id] || []).filter((i) => Number(i.qty) <= Number(i.safety));
@@ -427,7 +458,7 @@ function renderOwner() {
     if (rejects.length > 0) {
       alerts.push({
         type: 'warn',
-        msg: `<strong>Audit Mutu Reject (${esc(b.name)}):</strong> ${rejects.map((c) => esc(c.name)).join(', ')} — cek Retur Supplier.`
+        msg: `<strong>Audit Mutu Reject (${esc(b.name)}):</strong> ${rejects.map((c) => esc(c.name)).join(', ')} — periksa Retur Supplier.`
       });
     }
   }
@@ -448,7 +479,6 @@ function renderOwner() {
     ? `<div class="alert-box alert-ok"><span><strong>Semua Indikator Aman:</strong> Tidak ada stok kritis maupun kampanye SMM yang merugi.</span></div>`
     : alerts.map((a) => `<div class="alert-box alert-${a.type}"><span>${a.msg}</span></div>`).join('');
 
-  // 2. KPI Cards
   const totalRev = appState.orders.reduce((s, o) => s + Number(o.total), 0);
   const kutaRev = appState.orders.filter((o) => o.branchId === 'kuta').reduce((s, o) => s + Number(o.total), 0);
   const dpsRev = appState.orders.filter((o) => o.branchId === 'denpasar').reduce((s, o) => s + Number(o.total), 0);
@@ -464,17 +494,17 @@ function renderOwner() {
     <div class="card">
       <div class="kpi-sub">Total Pendapatan (2 Cabang)</div>
       <div class="kpi-val" style="color:var(--emerald-bright);">${fmtRp(totalRev)}</div>
-      <div class="kpi-sub">Kuta: ${fmtRp(kutaRev)} | Denpasar: ${fmtRp(dpsRev)}</div>
+      <div class="kpi-sub num">Kuta: ${fmtRp(kutaRev)} | Denpasar: ${fmtRp(dpsRev)}</div>
     </div>
     <div class="card">
-      <div class="kpi-sub">Pesanan &amp; Kepuasan Konsumen</div>
+      <div class="kpi-sub">Pesanan &amp; Kepuasan</div>
       <div class="kpi-val" style="color:var(--sky-bright);">${appState.orders.length} Order (★ ${esc(avgRating)})</div>
-      <div class="kpi-sub">Dari ${rated.length} ulasan pelanggan terverifikasi</div>
+      <div class="kpi-sub">Dari ${rated.length} ulasan pelanggan</div>
     </div>
     <div class="card">
       <div class="kpi-sub">Status Mutu Dapur (Kualitatif)</div>
-      <div class="kpi-val" style="font-size:1.2rem; color:${hasReject ? 'var(--rose-bright)' : 'var(--amber-bright)'};">${esc(kitchenStatus)}</div>
-      <div class="kpi-sub">Tanpa skor numerik (sesuai standar QC)</div>
+      <div class="kpi-val" style="font-size:1.18rem; color:${hasReject ? 'var(--rose-bright)' : 'var(--amber-bright)'};">${esc(kitchenStatus)}</div>
+      <div class="kpi-sub">Evaluasi kualitatif tanpa skor numerik</div>
     </div>
     <div class="card">
       <div class="kpi-sub">PO &amp; Retur Supplier</div>
@@ -483,7 +513,6 @@ function renderOwner() {
     </div>
   `;
 
-  // 3. SMM Effectiveness Table
   const knownCodes = new Set(appState.campaigns.map((c) => c.code.toUpperCase()));
   const extraCodes = [...new Set(appState.orders.map((o) => o.promoCode.toUpperCase()))]
     .filter((code) => code && !knownCodes.has(code))
@@ -501,7 +530,7 @@ function renderOwner() {
         <td>${esc(c.platform)}</td>
         <td>${c.discountPct}%</td>
         <td>${fmtRp(c.adSpend)}</td>
-        <td><strong>${matching.length}x</strong> (${fmtRp(omzet)})</td>
+        <td><strong>${matching.length}×</strong> (${fmtRp(omzet)})</td>
         <td style="color:${isLoss ? 'var(--rose-bright)' : 'var(--emerald-bright)'}; font-weight:700;">
           ${net >= 0 ? '+' : ''}${fmtRp(net)}
         </td>
@@ -517,7 +546,6 @@ function renderOwner() {
     `;
   }).join('');
 
-  // 4. Per Menu Sales & Reviews
   const menuStats = appState.products.map((p) => {
     let qty = 0;
     let rev = 0;
@@ -543,14 +571,14 @@ function renderOwner() {
 
   const recentReviews = [...rated].reverse().slice(0, 4);
   $('ownerReviewsList').innerHTML = recentReviews.length === 0
-    ? `<p style="color:var(--muted); font-size:0.84rem;">Belum ada ulasan.</p>`
+    ? `<p style="color:var(--muted); font-size:0.84rem;">Belum ada ulasan pelanggan.</p>`
     : recentReviews.map((r) => `
-      <div class="cart-item" style="align-items:start;">
+      <div class="cart-item" style="align-items:flex-start;">
         <div>
           <strong>${esc(r.customerName)}</strong> (${esc(branchName(r.branchId))}) — <span style="color:var(--amber-bright);">★ ${r.rating}/5</span>
-          <div style="font-size:0.78rem; color:var(--muted);">${esc(r.review || 'Tanpa komentar tertulis')}</div>
+          <div style="font-size:0.8rem; color:var(--muted);">${esc(r.review || 'Tanpa komentar tertulis')}</div>
         </div>
-        <span class="badge badge-sky">${esc(r.promoCode)}</span>
+        <span class="badge badge-sky" style="flex-shrink:0;">${esc(r.promoCode)}</span>
       </div>
     `).join('');
 }
@@ -561,7 +589,7 @@ function openBomModal(orderId) {
   if (!order) return;
   pendingBomOrderId = orderId;
   $('bomOrderId').textContent = order.id;
-  $('bomOrderSummary').textContent = `${order.items.map((i) => `${i.name} (${i.qty}x)`).join(', ')} — ${branchName(order.branchId)}`;
+  $('bomOrderSummary').textContent = `${order.items.map((i) => `${i.name} (${i.qty}×)`).join(', ')} — ${branchName(order.branchId)}`;
 
   const totalPorsi = order.items.reduce((s, i) => s + Number(i.qty), 0);
   const suggestions = {
@@ -573,49 +601,55 @@ function openBomModal(orderId) {
 
   const inv = appState.branchInventory[order.branchId] || [];
   $('bomFieldsContainer').innerHTML = inv.map((m) => `
-    <div style="display:grid; grid-template-columns:1fr 140px; gap:10px; align-items:center; background:var(--surface-2); padding:9px 12px; border-radius:10px;">
+    <div class="bom-row">
       <div>
         <strong>${esc(m.name)}</strong>
-        <div style="font-size:0.75rem; color:var(--muted);">Stok saat ini: ${m.qty} ${esc(m.unit)}</div>
+        <div class="num" style="font-size:0.78rem; color:var(--muted);">Stok saat ini: ${m.qty} ${esc(m.unit)}</div>
       </div>
       <div>
-        <input type="number" step="0.01" min="0" data-bom-mat="${esc(m.id)}" value="${suggestions[m.name] ?? 0}" />
+        <input type="number" inputmode="decimal" step="0.01" min="0" data-bom-mat="${esc(m.id)}" aria-label="Pemakaian ${esc(m.name)} (${esc(m.unit)})" value="${suggestions[m.name] ?? 0}" />
       </div>
     </div>
   `).join('');
 
-  $('bomModal').classList.remove('hidden');
+  openModal('bomModal', '[data-bom-mat]');
 }
 
 async function handleBomSubmit(e) {
   e.preventDefault();
   const order = appState.orders.find((o) => o.id === pendingBomOrderId);
   if (!order) return;
-  const inv = appState.branchInventory[order.branchId] || [];
-  let hitCritical = false;
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
 
-  document.querySelectorAll('[data-bom-mat]').forEach((inp) => {
-    const used = Math.max(0, Number(inp.value) || 0);
-    const mat = inv.find((i) => i.id === inp.dataset.bomMat);
-    if (mat && used > 0) {
-      mat.qty = Math.max(0, +(Number(mat.qty) - used).toFixed(2));
-      if (mat.qty <= mat.safety) hitCritical = true;
-    }
-  });
+  try {
+    const inv = appState.branchInventory[order.branchId] || [];
+    let hitCritical = false;
 
-  order.bomUpdated = true;
-  $('bomModal').classList.add('hidden');
-  await persistAndRender();
-  showToast(hitCritical
-    ? `Stok BOM dipotong! Peringatan: ada bahan menyentuh Safety Stock di ${branchName(order.branchId)}.`
-    : `Stok BOM untuk ${order.id} berhasil dipotong manual.`);
+    document.querySelectorAll('[data-bom-mat]').forEach((inp) => {
+      const used = Math.max(0, Number(inp.value) || 0);
+      const mat = inv.find((i) => i.id === inp.dataset.bomMat);
+      if (mat && used > 0) {
+        mat.qty = Math.max(0, +(Number(mat.qty) - used).toFixed(2));
+        if (mat.qty <= mat.safety) hitCritical = true;
+      }
+    });
+
+    order.bomUpdated = true;
+    closeModal('bomModal');
+    await persistAndRender();
+    showToast(hitCritical
+      ? `Stok BOM dipotong. Peringatan: ada bahan menyentuh Safety Stock di ${branchName(order.branchId)}.`
+      : `Stok BOM untuk ${order.id} berhasil dipotong.`);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 }
 
-async function createPoForItem(branchId, mat) {
+function buildPoRecord(branchId, mat) {
   const need = Math.max(10, Math.ceil(Number(mat.safety) * 2 - Number(mat.qty)));
-  const noPo = `PO-${Date.now().toString().slice(-6)}`;
-  appState.purchaseOrders.unshift({
-    noPo,
+  const po = {
+    noPo: uid('PO'),
     branchId,
     itemId: mat.id,
     itemName: mat.name,
@@ -624,9 +658,15 @@ async function createPoForItem(branchId, mat) {
     supplier: mat.supplier,
     status: 'Menunggu Penerimaan',
     createdAt: new Date().toISOString()
-  });
+  };
+  appState.purchaseOrders.unshift(po);
+  return po;
+}
+
+async function createPoForItem(branchId, mat) {
+  const po = buildPoRecord(branchId, mat);
   await persistAndRender();
-  showToast(`${noPo} dibuat ke ${mat.supplier} (${need} ${mat.unit}).`);
+  showToast(`${po.noPo} dibuat ke ${mat.supplier} (${po.qty} ${mat.unit}).`);
 }
 
 function openReceiptModal(noPo) {
@@ -640,7 +680,7 @@ function openReceiptModal(noPo) {
   $('receiptPoInfo').textContent = `${po.noPo} — ${po.itemName} (${po.qty} ${po.unit}) dari ${po.supplier}`;
   $('receiptQtyInput').value = po.qty;
   $('receiptQcSelect').value = 'Sangat Segar';
-  $('receiptModal').classList.remove('hidden');
+  openModal('receiptModal', '#receiptQtyInput');
 }
 
 async function handleReceiptSubmit(e) {
@@ -648,45 +688,52 @@ async function handleReceiptSubmit(e) {
   const po = appState.purchaseOrders.find((p) => p.noPo === pendingReceiptPoNo);
   if (!po || appState.goodsReceipts.some((r) => r.noPo === po.noPo)) return;
 
-  const qtyRec = Math.max(0, Number($('receiptQtyInput').value) || 0);
-  const qc = $('receiptQcSelect').value;
-  const noTerima = `GRN-${Date.now().toString().slice(-6)}`;
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
 
-  appState.goodsReceipts.unshift({
-    noTerima,
-    noPo: po.noPo,
-    branchId: po.branchId,
-    qty: qtyRec,
-    qc,
-    createdAt: new Date().toISOString()
-  });
-  po.status = qc === 'Rusak / Reject' ? 'Diterima - Rusak (Retur)' : 'Diterima';
+  try {
+    const qtyRec = Math.max(0, Number($('receiptQtyInput').value) || 0);
+    const qc = $('receiptQcSelect').value;
+    const noTerima = uid('GRN');
 
-  const inv = appState.branchInventory[po.branchId] || [];
-  const mat = inv.find((m) => m.id === po.itemId);
-  if (mat) {
-    mat.qc = qc;
-    if (qc !== 'Rusak / Reject') {
-      mat.qty = +(Number(mat.qty) + qtyRec).toFixed(2);
-    }
-  }
-
-  $('receiptModal').classList.add('hidden');
-  await persistAndRender();
-
-  if (qc === 'Rusak / Reject') {
-    openReturModal({
+    appState.goodsReceipts.unshift({
+      noTerima,
+      noPo: po.noPo,
       branchId: po.branchId,
-      itemId: po.itemId,
-      itemName: po.itemName,
-      unit: po.unit,
-      supplier: po.supplier,
-      qty: qtyRec || po.qty,
-      refNo: noTerima,
-      reason: 'Mutu PO dinilai Rusak / Reject saat penerimaan gudang'
+      qty: qtyRec,
+      qc,
+      createdAt: new Date().toISOString()
     });
-  } else {
-    showToast(`Penerimaan ${noTerima} tersimpan & stok ${po.itemName} bertambah.`);
+    po.status = qc === 'Rusak / Reject' ? 'Diterima - Rusak (Retur)' : 'Diterima';
+
+    const inv = appState.branchInventory[po.branchId] || [];
+    const mat = inv.find((m) => m.id === po.itemId);
+    if (mat) {
+      mat.qc = qc;
+      if (qc !== 'Rusak / Reject') {
+        mat.qty = +(Number(mat.qty) + qtyRec).toFixed(2);
+      }
+    }
+
+    closeModal('receiptModal');
+    await persistAndRender();
+
+    if (qc === 'Rusak / Reject') {
+      openReturModal({
+        branchId: po.branchId,
+        itemId: po.itemId,
+        itemName: po.itemName,
+        unit: po.unit,
+        supplier: po.supplier,
+        qty: qtyRec || po.qty,
+        refNo: noTerima,
+        reason: 'Mutu PO dinilai Rusak / Reject saat penerimaan gudang'
+      });
+    } else {
+      showToast(`Penerimaan ${noTerima} tersimpan & stok ${po.itemName} bertambah.`);
+    }
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
 
@@ -696,71 +743,108 @@ function openReturModal(draft) {
   $('returSupplierInput').value = draft.supplier;
   $('returQtyInput').value = draft.qty;
   $('returReasonInput').value = draft.reason;
-  $('returModal').classList.remove('hidden');
+  openModal('returModal', '#returReasonInput');
 }
 
 async function handleReturSubmit(e) {
   e.preventDefault();
   if (!pendingReturDraft) return;
   if (appState.supplierReturns.some((r) => r.refNo === pendingReturDraft.refNo)) {
-    $('returModal').classList.add('hidden');
+    closeModal('returModal');
     showToast('Dokumen retur untuk referensi ini sudah tercatat (1:1).');
     return;
   }
 
-  const noRetur = `RET-${Date.now().toString().slice(-6)}`;
-  appState.supplierReturns.unshift({
-    noRetur,
-    refNo: pendingReturDraft.refNo,
-    branchId: pendingReturDraft.branchId,
-    itemName: pendingReturDraft.itemName,
-    unit: pendingReturDraft.unit,
-    supplier: $('returSupplierInput').value.trim(),
-    qty: Number($('returQtyInput').value) || 0,
-    reason: $('returReasonInput').value.trim(),
-    status: 'Menunggu Penggantian Supplier',
-    createdAt: new Date().toISOString()
-  });
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
 
-  $('returModal').classList.add('hidden');
-  activeAdminTab = 'po';
-  await persistAndRender();
-  showToast(`Form Retur ${noRetur} tersimpan & dialihkan ke daftar Retur Supplier.`);
+  try {
+    const noRetur = uid('RET');
+    appState.supplierReturns.unshift({
+      noRetur,
+      refNo: pendingReturDraft.refNo,
+      branchId: pendingReturDraft.branchId,
+      itemName: pendingReturDraft.itemName,
+      unit: pendingReturDraft.unit,
+      supplier: $('returSupplierInput').value.trim(),
+      qty: Math.max(0.1, Number($('returQtyInput').value) || 0.1),
+      reason: $('returReasonInput').value.trim(),
+      status: 'Menunggu Penggantian Supplier',
+      createdAt: new Date().toISOString()
+    });
+
+    closeModal('returModal');
+    activeAdminTab = 'po';
+    await persistAndRender();
+    showToast(`Form Retur ${noRetur} tersimpan & dialihkan ke daftar Retur Supplier.`);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 }
 
 // ==================== EVENT BINDINGS ====================
+function bindGlobalModalKeys() {
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (ENTRY === 'customer') {
+      if (!$('qrisModal').classList.contains('hidden')) closeModal('qrisModal');
+      else if (!$('promoModal').classList.contains('hidden') && activePromoCode) closeModal('promoModal');
+    } else {
+      for (const id of ['bomModal', 'receiptModal', 'returModal', 'cloudModal']) {
+        if (!$(id).classList.contains('hidden')) {
+          closeModal(id);
+          return;
+        }
+      }
+      if (!$('pinModal').classList.contains('hidden') && (unlocked.adminBranch || unlocked.isOwner)) {
+        closeModal('pinModal');
+      }
+    }
+  });
+}
+
 function bindEvents() {
+  bindGlobalModalKeys();
   if (ENTRY === 'customer') bindCustomerEvents();
   else bindStaffEvents();
 }
 
 function bindCustomerEvents() {
-
-  // Promo Gate
   document.querySelectorAll('[data-sample-code]').forEach((btn) => {
-    btn.addEventListener('click', () => { $('promoInput').value = btn.dataset.sampleCode; });
+    btn.addEventListener('click', () => {
+      $('promoInput').value = btn.dataset.sampleCode;
+      $('promoInput').focus();
+    });
   });
+
   $('promoForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const val = $('promoInput').value.trim().toUpperCase();
     if (!val) return;
     activePromoCode = val;
     const camp = findCampaign(val);
-    if (camp && camp.active) showToast(`Kode ${val} aktif! Diskon ${camp.discountPct}% diterapkan.`);
-    else if (camp && !camp.active) showToast(`Kampanye ${val} sudah nonaktif (diskon 0%).`);
-    else showToast(`Kode promo bebas ${val} tercatat (diskon 0%).`);
-    renderCustomer();
-  });
-  $('changePromoBtn').addEventListener('click', () => {
-    $('promoInput').value = activePromoCode;
-    $('promoModal').classList.remove('hidden');
-  });
-  $('customerBranchSelect').addEventListener('change', (e) => {
-    selectedCustomerBranch = e.target.value;
+    if (camp && camp.active) showToast(`Kode ${val} aktif. Diskon ${camp.discountPct}% diterapkan.`);
+    else if (camp && !camp.active) showToast(`Kampanye ${val} nonaktif (diskon 0%).`);
+    else showToast(`Kode promo ${val} tercatat (diskon 0%).`);
+    closeModal('promoModal');
     renderCustomer();
   });
 
-  // Cart delegation
+  $('cancelPromoBtn').addEventListener('click', () => {
+    if (activePromoCode) closeModal('promoModal');
+  });
+
+  $('changePromoBtn').addEventListener('click', () => {
+    $('promoInput').value = activePromoCode;
+    openModal('promoModal', '#promoInput');
+  });
+
+  $('customerBranchSelect').addEventListener('change', (e) => {
+    selectedCustomerBranch = e.target.value;
+    if (cart.length > 0) showToast(`Cabang pesanan diubah ke ${branchName(selectedCustomerBranch)}.`);
+    renderCustomer();
+  });
+
   $('productGrid').addEventListener('click', (e) => {
     const addId = e.target.closest('[data-add-cart]')?.dataset.addCart;
     const incId = e.target.closest('[data-inc-cart]')?.dataset.incCart;
@@ -768,6 +852,7 @@ function bindCustomerEvents() {
     const pid = Number(addId || incId || decId);
     if (!pid) return;
     const prod = appState.products.find((p) => p.id === pid);
+    if (!prod) return;
     const existing = cart.find((c) => c.productId === pid);
     if (addId || incId) {
       if (existing) existing.qty += 1;
@@ -786,76 +871,97 @@ function bindCustomerEvents() {
     renderCustomer();
   });
 
-  // Checkout QRIS
   $('checkoutQrisBtn').addEventListener('click', () => {
     const name = $('custNameInput').value.trim();
     const wa = $('custWaInput').value.trim();
-    if (!name || !wa) {
-      showToast('Mohon isi Nama dan No. WhatsApp pemesan.');
+    const waDigits = wa.replace(/\D/g, '');
+    if (!name) {
+      showToast('Isi Nama Pemesan terlebih dahulu.');
+      $('custNameInput').focus();
+      return;
+    }
+    if (waDigits.length < 8) {
+      showToast('Isi No. WhatsApp yang valid (minimal 8 digit).');
+      $('custWaInput').focus();
       return;
     }
     const discPct = getActiveDiscountPct();
     const total = cart.reduce((s, c) => s + Math.round(c.price * (1 - discPct / 100)) * c.qty, 0);
     $('qrisBranchInfo').textContent = `${branchName(selectedCustomerBranch)} — Pemesan: ${name}`;
     $('qrisAmountText').textContent = fmtRp(total);
-    $('qrisModal').classList.remove('hidden');
+    openModal('qrisModal', '#confirmQrisBtn');
   });
 
-  $('cancelQrisBtn').addEventListener('click', () => $('qrisModal').classList.add('hidden'));
+  $('cancelQrisBtn').addEventListener('click', () => closeModal('qrisModal'));
+
   $('confirmQrisBtn').addEventListener('click', async () => {
-    const discPct = getActiveDiscountPct();
-    const subtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
-    const total = cart.reduce((s, c) => s + Math.round(c.price * (1 - discPct / 100)) * c.qty, 0);
-    const camp = findCampaign(activePromoCode);
-    const orderId = `ORD-${Date.now().toString().slice(-5)}`;
+    const btn = $('confirmQrisBtn');
+    if (btn.disabled || cart.length === 0) return;
+    btn.disabled = true;
 
-    const newOrder = {
-      id: orderId,
-      createdAt: new Date().toISOString(),
-      branchId: selectedCustomerBranch,
-      customerName: $('custNameInput').value.trim(),
-      whatsapp: $('custWaInput').value.trim(),
-      promoCode: activePromoCode,
-      campaignId: camp ? camp.id : null,
-      items: cart.map((c) => ({ ...c })),
-      subtotal,
-      discountPct: discPct,
-      total,
-      paymentMethod: 'QRIS Otomatis (Simulasi)',
-      paymentStatus: 'Lunas',
-      bomUpdated: false,
-      rating: null,
-      review: ''
-    };
-    appState.orders.unshift(newOrder);
-    cart = [];
-    $('qrisModal').classList.add('hidden');
-    await persistAndRender();
+    try {
+      const discPct = getActiveDiscountPct();
+      const subtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
+      const total = cart.reduce((s, c) => s + Math.round(c.price * (1 - discPct / 100)) * c.qty, 0);
+      const camp = findCampaign(activePromoCode);
+      const orderId = uid('ORD');
 
-    pendingOrderForRating = orderId;
-    selectedRatingStars = 5;
-    updateStarButtons();
-    $('ratingOrderTitle').textContent = `Pesanan ${orderId} Lunas via QRIS!`;
-    $('ratingReviewInput').value = '';
-    $('ratingModal').classList.remove('hidden');
+      const newOrder = {
+        id: orderId,
+        createdAt: new Date().toISOString(),
+        branchId: selectedCustomerBranch,
+        customerName: $('custNameInput').value.trim(),
+        whatsapp: $('custWaInput').value.trim(),
+        promoCode: activePromoCode,
+        campaignId: camp ? camp.id : null,
+        items: cart.map((c) => ({ ...c })),
+        subtotal,
+        discountPct: discPct,
+        total,
+        paymentMethod: 'QRIS Otomatis (Simulasi)',
+        paymentStatus: 'Lunas',
+        bomUpdated: false,
+        rating: null,
+        review: ''
+      };
+      appState.orders.unshift(newOrder);
+      cart = [];
+      closeModal('qrisModal');
+      await persistAndRender();
+
+      pendingOrderForRating = orderId;
+      selectedRatingStars = 5;
+      updateStarButtons();
+      $('ratingOrderTitle').textContent = `Pesanan ${orderId} Lunas via QRIS`;
+      $('ratingReviewInput').value = '';
+      openModal('ratingModal', '#submitRatingBtn');
+    } finally {
+      btn.disabled = false;
+    }
   });
 
-  // Rating modal
   $('starPicker').addEventListener('click', (e) => {
     const star = Number(e.target.closest('[data-star]')?.dataset.star);
     if (!star) return;
     selectedRatingStars = star;
     updateStarButtons();
   });
+
   $('submitRatingBtn').addEventListener('click', async () => {
-    const o = appState.orders.find((x) => x.id === pendingOrderForRating);
-    if (o) {
-      o.rating = selectedRatingStars;
-      o.review = $('ratingReviewInput').value.trim();
+    const btn = $('submitRatingBtn');
+    btn.disabled = true;
+    try {
+      const o = appState.orders.find((x) => x.id === pendingOrderForRating);
+      if (o) {
+        o.rating = selectedRatingStars;
+        o.review = $('ratingReviewInput').value.trim();
+      }
+      closeModal('ratingModal');
+      await persistAndRender();
+      showToast('Terima kasih. Ulasan dan pesanan tercatat untuk Admin Cabang & Owner.');
+    } finally {
+      btn.disabled = false;
     }
-    $('ratingModal').classList.add('hidden');
-    await persistAndRender();
-    showToast('Terima kasih! Ulasan dan pesanan telah masuk ke Admin Cabang & Owner.');
   });
 }
 
@@ -867,14 +973,12 @@ function bindStaffEvents() {
   $('openPinAgainBtn').addEventListener('click', () => {
     $('pinErrorText').classList.add('hidden');
     $('pinCodeInput').value = '';
-    $('pinModal').classList.remove('hidden');
+    openModal('pinModal', '#pinCodeInput');
   });
 
-  // PIN modal
   $('pinForm').addEventListener('submit', handlePinSubmit);
-  $('cancelPinBtn').addEventListener('click', () => $('pinModal').classList.add('hidden'));
+  $('cancelPinBtn').addEventListener('click', () => closeModal('pinModal'));
 
-  // Admin panel
   document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activeAdminTab = btn.dataset.adminTab;
@@ -887,7 +991,7 @@ function bindStaffEvents() {
     if (id) openBomModal(id);
   });
   $('bomForm').addEventListener('submit', handleBomSubmit);
-  $('cancelBomBtn').addEventListener('click', () => $('bomModal').classList.add('hidden'));
+  $('cancelBomBtn').addEventListener('click', () => closeModal('bomModal'));
 
   $('adminStockBody').addEventListener('change', async (e) => {
     const bId = unlocked.isOwner ? $('adminBranchSelect').value : unlocked.adminBranch;
@@ -911,7 +1015,7 @@ function bindStaffEvents() {
             unit: m.unit,
             supplier: m.supplier,
             qty: Math.max(1, Number(m.qty) || 1),
-            refNo: `QC-${m.id}-${Date.now().toString().slice(-5)}`,
+            refNo: uid(`QC-${m.id}`),
             reason: 'Teridentifikasi Rusak / Reject pada audit stok gudang'
           });
         }
@@ -938,9 +1042,10 @@ function bindStaffEvents() {
       showToast('Semua stok bahan baku di cabang ini di atas batas Safety Stock.');
       return;
     }
-    for (const m of crits) await createPoForItem(bId, m);
+    const created = crits.map((m) => buildPoRecord(bId, m));
     activeAdminTab = 'po';
-    renderAdmin();
+    await persistAndRender();
+    showToast(`${created.length} Purchase Order bahan kritis dibuat ke supplier.`);
   });
 
   $('adminPoList').addEventListener('click', (e) => {
@@ -948,11 +1053,10 @@ function bindStaffEvents() {
     if (noPo) openReceiptModal(noPo);
   });
   $('receiptForm').addEventListener('submit', handleReceiptSubmit);
-  $('cancelReceiptBtn').addEventListener('click', () => $('receiptModal').classList.add('hidden'));
+  $('cancelReceiptBtn').addEventListener('click', () => closeModal('receiptModal'));
   $('returForm').addEventListener('submit', handleReturSubmit);
-  $('cancelReturBtn').addEventListener('click', () => $('returModal').classList.add('hidden'));
+  $('cancelReturBtn').addEventListener('click', () => closeModal('returModal'));
 
-  // Owner panel
   $('addCampaignForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const code = $('newPromoCode').value.trim().toUpperCase();
@@ -984,26 +1088,26 @@ function bindStaffEvents() {
   });
 
   $('resetDemoBtn').addEventListener('click', async () => {
+    if (!window.confirm('Kembalikan seluruh data pesanan, stok, PO, dan retur ke kondisi demo awal?')) return;
     appState = await resetState();
     cart = [];
     renderAll();
     showToast('Data demo dikembalikan ke kondisi awal.');
   });
 
-  // Cloud DB Modal
   $('openCloudModalBtn').addEventListener('click', () => {
     const cfg = getCloudConfig();
     $('cloudUrlInput').value = cfg.url;
     $('cloudKeyInput').value = cfg.anonKey;
-    $('cloudModal').classList.remove('hidden');
+    openModal('cloudModal', '#cloudUrlInput');
   });
-  $('closeCloudBtn').addEventListener('click', () => $('cloudModal').classList.add('hidden'));
+  $('closeCloudBtn').addEventListener('click', () => closeModal('cloudModal'));
   $('clearCloudBtn').addEventListener('click', async () => {
     saveCloudConfig('', '');
     const loaded = await loadState();
     appState = loaded.state;
     updateSyncBadge(loaded.mode, loaded.syncError);
-    $('cloudModal').classList.add('hidden');
+    closeModal('cloudModal');
     renderAll();
     showToast('Beralih ke mode penyimpanan lokal.');
   });
@@ -1013,17 +1117,19 @@ function bindStaffEvents() {
     const loaded = await loadState();
     appState = loaded.state;
     updateSyncBadge(loaded.mode, loaded.syncError);
-    $('cloudModal').classList.add('hidden');
+    closeModal('cloudModal');
     renderAll();
     showToast(loaded.mode === 'cloud'
-      ? 'Terhubung ke Supabase Cloud! Data sekarang sinkron lintas perangkat.'
+      ? 'Terhubung ke Supabase Cloud. Data sinkron lintas perangkat.'
       : `Gagal terhubung ke cloud (${loaded.syncError || 'periksa URL/Key'}).`);
   });
 }
 
 function updateStarButtons() {
   document.querySelectorAll('[data-star]').forEach((b) => {
-    b.classList.toggle('lit', Number(b.dataset.star) <= selectedRatingStars);
+    const lit = Number(b.dataset.star) <= selectedRatingStars;
+    b.classList.toggle('lit', lit);
+    b.setAttribute('aria-pressed', String(lit));
   });
 }
 

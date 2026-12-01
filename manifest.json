@@ -1,12 +1,12 @@
 {
-  "name": "Dimsum Go Mentai Bali - Order, SMM & Gudang Cabang",
-  "short_name": "DimsumGo",
+  "name": "Dimsum Go Mentai",
+  "short_name": "Dimsum Go",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0284c7",
-  "description": "Aplikasi pemesanan konsumen via kode promo SMM, manajemen stok 2 cabang, QC kualitatif, auto-retur supplier, dan dashboard owner.",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "description": "Pemesanan online Dimsum Go Mentai cabang Kuta dan Denpasar dengan kode promo media sosial.",
   "icons": [
     {
       "src": "./img/icon-192.png",

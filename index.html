@@ -2,47 +2,64 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0284c7" />
-  <title>Dimsum Go Mentai Bali — Order Online &amp; Promo SMM</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Dimsum Go Mentai" />
+  <meta name="description" content="Pesan Dimsum Go Mentai cabang Kuta dan Denpasar dengan kode promo IG, TikTok, dan WhatsApp." />
+  <link rel="canonical" href="https://buruantopup01-tech.github.io/dimsum-go-mentai/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Dimsum Go Mentai" />
+  <meta property="og:description" content="Pesan dimsum mentai cabang Kuta dan Denpasar pakai kode promo media sosial dan bayar via QRIS." />
+  <meta property="og:url" content="https://buruantopup01-tech.github.io/dimsum-go-mentai/" />
+  <meta property="og:image" content="https://buruantopup01-tech.github.io/dimsum-go-mentai/img/icon-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Dimsum Go Mentai" />
+  <meta name="twitter:description" content="Order online cabang Kuta dan Denpasar dengan kode promo media sosial." />
+  <title>Dimsum Go Mentai</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" href="./img/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./img/icon-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./img/icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body data-entry="customer">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <img src="./img/icon-192.png" alt="Logo Dimsum Go Mentai" />
+        <img src="./img/icon-192.png" alt="Logo Dimsum Go Mentai" width="42" height="42" />
         <div>
-          <h1>DIMSUM GO MENTAI BALI</h1>
-          <p>Order Online Cabang Kuta &amp; Denpasar — Promo Media Sosial</p>
+          <h1>Dimsum Go Mentai</h1>
+          <p>Order Cabang Kuta &amp; Denpasar</p>
         </div>
       </div>
 
       <div class="nav-group">
-        <span id="syncBadge" class="badge badge-muted">Memuat...</span>
-        <span class="badge badge-sky">Halaman Pemesanan Konsumen</span>
+        <span id="syncBadge" class="badge badge-muted">Memuat…</span>
+        <span class="badge badge-sky">Order Konsumen</span>
       </div>
     </div>
   </header>
 
   <div id="offlineBanner" class="container hidden" style="padding-bottom: 0;">
-    <div class="alert-box alert-warn">
-      <span><strong>Mode Offline Aktif:</strong> Katalog dapat dilihat, namun pengiriman pesanan membutuhkan koneksi internet.</span>
+    <div class="alert-box alert-warn" role="status">
+      <span><strong>Mode offline aktif:</strong> Katalog dapat dilihat, namun pengiriman pesanan membutuhkan koneksi internet.</span>
     </div>
   </div>
 
   <main class="container">
-    <section id="viewCustomer">
-      <div class="card" style="margin-bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
-        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+    <section id="viewCustomer" aria-label="Katalog dan keranjang pemesanan">
+      <div class="card toolbar-card">
+        <div class="toolbar-promo">
           <span id="activePromoBadge" class="badge badge-emerald">Kode Promo: Wajib Diisi</span>
-          <span id="activePromoInfo" style="font-size: 0.85rem; color: var(--muted);"></span>
+          <span id="activePromoInfo" class="muted-note"></span>
           <button id="changePromoBtn" type="button" class="btn btn-ghost btn-sm">Ganti Kode Promo</button>
         </div>
-        <div style="display: flex; align-items: center; gap: 10px; min-width: 260px;">
-          <label for="customerBranchSelect" style="font-size: 0.82rem; font-weight: 700; white-space: nowrap;">Pilih Cabang:</label>
+        <div class="branch-picker">
+          <label for="customerBranchSelect" class="branch-label">Pilih Cabang</label>
           <select id="customerBranchSelect"></select>
         </div>
       </div>
@@ -52,36 +69,36 @@
           <div id="productGrid" class="grid-products"></div>
         </div>
 
-        <aside class="card">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <aside class="card" aria-label="Keranjang pesanan">
+          <div class="row-between" style="margin-bottom: 12px;">
             <h2 style="margin: 0; font-size: 1.05rem;">Keranjang Pesanan</h2>
             <span id="cartBranchLabel" class="badge badge-sky">Cabang Kuta</span>
           </div>
 
           <div id="cartList" style="margin-bottom: 12px;"></div>
 
-          <div style="border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 10px;">
+          <div class="checkout-stack">
             <div>
               <label class="field-label" for="custNameInput">Nama Pemesan *</label>
-              <input id="custNameInput" type="text" placeholder="Contoh: Putu Ayu" />
+              <input id="custNameInput" name="customerName" type="text" autocomplete="name" maxlength="80" placeholder="Contoh: Putu Ayu" />
             </div>
             <div>
               <label class="field-label" for="custWaInput">No. WhatsApp *</label>
-              <input id="custWaInput" type="tel" placeholder="Contoh: 081234567890" />
+              <input id="custWaInput" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Contoh: 081234567890" />
             </div>
 
-            <div style="font-size: 0.85rem; display: grid; gap: 4px; background: var(--surface-2); padding: 10px 12px; border-radius: 10px;">
-              <div style="display: flex; justify-content: space-between;">
-                <span style="color: var(--muted);">Subtotal</span>
-                <span id="cartSubtotal">Rp 0</span>
+            <div class="summary-box">
+              <div class="row-between">
+                <span class="muted-text">Subtotal</span>
+                <span id="cartSubtotal" class="num">Rp 0</span>
               </div>
-              <div style="display: flex; justify-content: space-between;">
-                <span style="color: var(--muted);">Diskon Promo (<span id="cartDiscountPct">0%</span>)</span>
-                <span id="cartDiscountAmt" style="color: var(--emerald-bright);">- Rp 0</span>
+              <div class="row-between">
+                <span class="muted-text">Diskon Promo (<span id="cartDiscountPct">0%</span>)</span>
+                <span id="cartDiscountAmt" class="num" style="color: var(--emerald-bright);">- Rp 0</span>
               </div>
-              <div style="display: flex; justify-content: space-between; font-size: 1rem; font-weight: 800; border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px;">
+              <div class="summary-total row-between">
                 <span>Total Bayar</span>
-                <span id="cartTotal" style="color: var(--emerald-bright);">Rp 0</span>
+                <span id="cartTotal" class="num" style="color: var(--emerald-bright);">Rp 0</span>
               </div>
             </div>
 
@@ -95,36 +112,38 @@
   </main>
 
   <!-- Modal 1: Promo Gate -->
-  <div id="promoModal" class="modal-backdrop">
+  <div id="promoModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="promoModalTitle">
     <div class="modal-card">
-      <div style="text-align: center; margin-bottom: 14px;">
-        <img src="./img/icon-192.png" alt="Dimsum Go Mentai" style="width: 58px; height: 58px; border-radius: 14px; margin-bottom: 8px;" />
-        <h2 style="margin: 0 0 6px; font-size: 1.25rem;">Masukkan Kode Promo SMM</h2>
-        <p style="margin: 0; font-size: 0.83rem; color: var(--muted);">
-          Wajib diisi sebelum memesan. Anda bebas memasukkan kode promo dari bio IG/TikTok dan boleh digunakan berulang kali selama kampanye aktif.
+      <div style="text-align: center; margin-bottom: 16px;">
+        <img src="./img/icon-192.png" alt="Dimsum Go Mentai" width="58" height="58" class="modal-logo" />
+        <h2 id="promoModalTitle" style="margin: 0 0 6px; font-size: 1.25rem;">Masukkan Kode Promo SMM</h2>
+        <p style="margin: 0; font-size: 0.85rem; color: var(--muted);">
+          Isi kode promo dari bio IG, TikTok, atau WhatsApp sebelum memesan. Kode dapat dipakai berulang kali selama aktif.
         </p>
       </div>
-      <form id="promoForm" style="display: grid; gap: 10px;">
-        <input id="promoInput" type="text" placeholder="Ketik kode promo (mis. IG-MENTAI15)..." style="text-align: center; text-transform: uppercase; font-weight: 800; letter-spacing: 0.08em;" required />
+      <form id="promoForm" class="form-stack">
+        <label class="sr-only" for="promoInput">Kode Promo SMM</label>
+        <input id="promoInput" name="promoCode" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="Contoh: IG-MENTAI15" class="promo-input" required />
         <div class="sample-chips">
-          <span style="font-size: 0.74rem; color: var(--muted); align-self: center;">Contoh cepat:</span>
+          <span class="chips-label">Contoh cepat:</span>
           <button type="button" class="chip-btn" data-sample-code="IG-MENTAI15">IG-MENTAI15</button>
           <button type="button" class="chip-btn" data-sample-code="TT-LUMER20">TT-LUMER20</button>
           <button type="button" class="chip-btn" data-sample-code="WA-VIP10">WA-VIP10</button>
         </div>
-        <button type="submit" class="btn btn-sky">Gunakan Kode &amp; Lanjut Belanja</button>
+        <button type="submit" class="btn btn-sky">Gunakan Kode &amp; Lanjut</button>
+        <button id="cancelPromoBtn" type="button" class="btn btn-ghost hidden">Batal</button>
       </form>
     </div>
   </div>
 
   <!-- Modal 2: QRIS Payment -->
-  <div id="qrisModal" class="modal-backdrop hidden">
+  <div id="qrisModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qrisModalTitle">
     <div class="modal-card" style="text-align: center;">
-      <span class="badge badge-sky" style="margin-bottom: 8px;">SIMULASI PEMBAYARAN QRIS OTOMATIS</span>
-      <h2 style="margin: 0 0 4px;">Scan QRIS Dimsum Go Mentai</h2>
-      <p id="qrisBranchInfo" style="margin: 0 0 12px; font-size: 0.82rem; color: var(--muted);"></p>
-      <div style="background: #fff; padding: 14px; border-radius: 14px; display: inline-block; margin-bottom: 12px;">
-        <svg width="150" height="150" viewBox="0 0 100 100" aria-label="QRIS Code">
+      <span class="badge badge-sky" style="margin-bottom: 8px;">Simulasi Pembayaran QRIS</span>
+      <h2 id="qrisModalTitle" style="margin: 0 0 4px;">Scan QRIS Dimsum Go Mentai</h2>
+      <p id="qrisBranchInfo" style="margin: 0 0 12px; font-size: 0.85rem; color: var(--muted);"></p>
+      <div class="qris-box">
+        <svg width="150" height="150" viewBox="0 0 100 100" role="img" aria-label="Kode QRIS simulasi">
           <rect width="100" height="100" fill="#ffffff"/>
           <rect x="6" y="6" width="26" height="26" fill="none" stroke="#0f172a" stroke-width="5"/>
           <rect x="13" y="13" width="12" height="12" fill="#0f172a"/>
@@ -135,36 +154,37 @@
           <path d="M40 10h8v8h-8zm12 0h8v16h-8zm-12 16h8v8h-8zm-4 14h28v8H36zm8 12h20v8H44zm-8 14h16v8H36zm28-24h8v24h-8zm12 8h16v8H76zm0 16h12v14H76zm-18 12h12v12H58z" fill="#0f172a"/>
         </svg>
       </div>
-      <div style="font-size: 1.35rem; font-weight: 800; color: var(--emerald-bright); margin-bottom: 6px;" id="qrisAmountText">Rp 0</div>
-      <p style="margin: 0 0 14px; font-size: 0.78rem; color: var(--muted);">
-        Catatan: mode demo akademis gratis (tanpa payment gateway berbayar). Klik tombol konfirmasi untuk mensimulasikan verifikasi QRIS otomatis.
+      <div class="num qris-amount" id="qrisAmountText">Rp 0</div>
+      <p style="margin: 0 0 14px; font-size: 0.82rem; color: var(--muted);">
+        Mode simulasi akademis tanpa payment gateway. Klik konfirmasi untuk menandai pembayaran QRIS lunas.
       </p>
-      <div style="display: grid; gap: 8px;">
-        <button id="confirmQrisBtn" type="button" class="btn btn-emerald">Konfirmasi Pembayaran QRIS Lunas</button>
+      <div class="form-stack">
+        <button id="confirmQrisBtn" type="button" class="btn btn-emerald">Konfirmasi QRIS Lunas</button>
         <button id="cancelQrisBtn" type="button" class="btn btn-ghost">Batal</button>
       </div>
     </div>
   </div>
 
   <!-- Modal 3: Customer Rating -->
-  <div id="ratingModal" class="modal-backdrop hidden">
+  <div id="ratingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ratingOrderTitle">
     <div class="modal-card" style="text-align: center;">
-      <span class="badge badge-emerald" style="margin-bottom: 8px;">PEMBAYARAN BERHASIL</span>
-      <h2 id="ratingOrderTitle" style="margin: 0 0 6px;">Pesanan Diterima!</h2>
-      <p style="margin: 0 0 10px; font-size: 0.83rem; color: var(--muted);">Beri rating kepuasan untuk membantu evaluasi Owner:</p>
-      <div id="starPicker" class="star-row">
-        <button type="button" class="star-btn lit" data-star="1">★</button>
-        <button type="button" class="star-btn lit" data-star="2">★</button>
-        <button type="button" class="star-btn lit" data-star="3">★</button>
-        <button type="button" class="star-btn lit" data-star="4">★</button>
-        <button type="button" class="star-btn lit" data-star="5">★</button>
+      <span class="badge badge-emerald" style="margin-bottom: 8px;">Pembayaran Berhasil</span>
+      <h2 id="ratingOrderTitle" style="margin: 0 0 6px;">Pesanan Diterima</h2>
+      <p style="margin: 0 0 10px; font-size: 0.85rem; color: var(--muted);">Beri rating kepuasan untuk evaluasi Owner:</p>
+      <div id="starPicker" class="star-row" role="group" aria-label="Pilih rating bintang">
+        <button type="button" class="star-btn lit" data-star="1" aria-label="1 bintang" aria-pressed="true"><span aria-hidden="true">★</span></button>
+        <button type="button" class="star-btn lit" data-star="2" aria-label="2 bintang" aria-pressed="true"><span aria-hidden="true">★</span></button>
+        <button type="button" class="star-btn lit" data-star="3" aria-label="3 bintang" aria-pressed="true"><span aria-hidden="true">★</span></button>
+        <button type="button" class="star-btn lit" data-star="4" aria-label="4 bintang" aria-pressed="true"><span aria-hidden="true">★</span></button>
+        <button type="button" class="star-btn lit" data-star="5" aria-label="5 bintang" aria-pressed="true"><span aria-hidden="true">★</span></button>
       </div>
-      <textarea id="ratingReviewInput" rows="2" placeholder="Ulasan singkat rasa / kesegaran dimsum (opsional)..." style="margin: 10px 0 12px;"></textarea>
+      <label class="sr-only" for="ratingReviewInput">Ulasan singkat</label>
+      <textarea id="ratingReviewInput" rows="2" maxlength="300" placeholder="Ulasan singkat rasa atau kesegaran dimsum (opsional)…" style="margin: 10px 0 12px;"></textarea>
       <button id="submitRatingBtn" type="button" class="btn btn-sky" style="width: 100%;">Kirim Rating &amp; Tutup</button>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./config.js"></script>
   <script type="module" src="./app.js"></script>
