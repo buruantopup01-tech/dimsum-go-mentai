@@ -7,6 +7,7 @@ let unlocked = { adminBranch: null, isOwner: false };
 let activeAdminTab = 'orders';
 let activePromoCode = '';
 let selectedCustomerBranch = 'kuta';
+let pickupState = { mode: 'now', label: 'Diambil Sekarang' };
 let cart = [];
 let pendingOrderForRating = null;
 let selectedRatingStars = 5;
@@ -309,7 +310,45 @@ function renderCustomer() {
   $('cartDiscountPct').textContent = `${discPct}%`;
   $('cartDiscountAmt').textContent = `- ${fmtRp(discAmt)}`;
   $('cartTotal').textContent = fmtRp(total);
+  $('pickupSummaryText').textContent = pickupState.label;
   $('checkoutQrisBtn').disabled = cart.length === 0 || !activePromoCode;
+
+  renderCustomerHistory();
+}
+
+function renderCustomerHistory() {
+  const list = $('customerHistoryList');
+  if (!list) return;
+  if (appState.orders.length === 0) {
+    list.innerHTML = `<p style="color:var(--muted); font-size:0.86rem; margin:0;">Belum ada riwayat pesanan.</p>`;
+    return;
+  }
+  list.innerHTML = appState.orders.slice(0, 8).map((o) => {
+    const pickup = o.pickupTime || 'Diambil Sekarang';
+    const orderType = o.orderType || 'Ambil di Outlet';
+    const hasRating = Number(o.rating) > 0;
+    return `
+      <article class="history-card">
+        <div class="row-between">
+          <strong>${esc(o.id)}</strong>
+          <span class="badge badge-emerald">${esc(o.paymentStatus)}</span>
+        </div>
+        <div class="muted-note">${esc(branchName(o.branchId))} · ${esc(orderType)} · ${esc(pickup)}</div>
+        <div style="font-size:0.84rem;">${o.items.map((it) => `${esc(it.name)} ×${it.qty}`).join(', ')}</div>
+        <div class="row-between" style="border-top:1px solid var(--border); padding-top:8px;">
+          <strong class="num">${fmtRp(o.total)}</strong>
+          ${hasRating
+            ? `<div style="display:flex; align-items:center; gap:8px;">
+                 <span class="badge badge-amber num">Rating ${o.rating}/5</span>
+                 <button type="button" class="btn btn-ghost btn-sm" data-rate-order="${esc(o.id)}">Ubah</button>
+               </div>`
+            : `<button type="button" class="btn btn-accent btn-sm" data-rate-order="${esc(o.id)}">Beri Rating</button>`
+          }
+        </div>
+        ${o.review ? `<div class="muted-note">"${esc(o.review)}"</div>` : ''}
+      </article>
+    `;
+  }).join('');
 }
 
 // -------------------- ADMIN CABANG RENDER --------------------
@@ -349,7 +388,10 @@ function renderAdmin() {
           <tbody>
             ${branchOrders.map((o) => `
               <tr>
-                <td><strong>${esc(o.id)}</strong></td>
+                <td>
+                  <strong>${esc(o.id)}</strong>
+                  <div class="muted-note" style="font-size:0.75rem;">${esc(o.orderType || 'Ambil di Outlet')} · ${esc(o.pickupTime || 'Diambil Sekarang')}</div>
+                </td>
                 <td>
                   <div style="overflow-wrap:anywhere;">${esc(o.customerName)} (${esc(o.whatsapp)})</div>
                   <span class="badge badge-sky">${esc(o.promoCode)}</span>
@@ -787,6 +829,8 @@ function bindGlobalModalKeys() {
     if (e.key !== 'Escape') return;
     if (ENTRY === 'customer') {
       if (!$('qrisModal').classList.contains('hidden')) closeModal('qrisModal');
+      else if (!$('pickupModal').classList.contains('hidden')) closeModal('pickupModal');
+      else if (!$('ratingModal').classList.contains('hidden')) closeModal('ratingModal');
       else if (!$('promoModal').classList.contains('hidden') && activePromoCode) closeModal('promoModal');
     } else {
       for (const id of ['bomModal', 'receiptModal', 'returModal', 'cloudModal']) {
@@ -808,7 +852,76 @@ function bindEvents() {
   else bindStaffEvents();
 }
 
+function populatePickupOptions() {
+  const dateSel = $('pickupDateSelect');
+  const hourSel = $('pickupHourSelect');
+  const minSel = $('pickupMinSelect');
+  if (!dateSel || !hourSel || !minSel) return;
+
+  const fmt = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  const days = [];
+  for (let i = 0; i < 4; i++) {
+    const d = new Date(Date.now() + i * 86400000);
+    const label = fmt.format(d);
+    days.push(`<option value="${esc(label)}">${esc(label)}</option>`);
+  }
+  dateSel.innerHTML = days.join('');
+
+  const hours = [];
+  for (let h = 8; h <= 22; h++) {
+    const hh = String(h).padStart(2, '0');
+    hours.push(`<option value="${hh}">${hh}</option>`);
+  }
+  hourSel.innerHTML = hours.join('');
+  hourSel.value = String(Math.min(22, Math.max(8, new Date().getHours() + 1))).padStart(2, '0');
+
+  minSel.innerHTML = ['00', '15', '30', '45'].map((m) => `<option value="${m}">${m}</option>`).join('');
+}
+
 function bindCustomerEvents() {
+  populatePickupOptions();
+
+  $('openPickupBtn').addEventListener('click', () => {
+    const radio = document.querySelector(`input[name="pickupMode"][value="${pickupState.mode}"]`);
+    if (radio) radio.checked = true;
+    $('pickupScheduleFields').classList.toggle('hidden', pickupState.mode !== 'schedule');
+    openModal('pickupModal');
+  });
+  $('cancelPickupBtn').addEventListener('click', () => closeModal('pickupModal'));
+  document.querySelectorAll('input[name="pickupMode"]').forEach((r) => {
+    r.addEventListener('change', () => {
+      $('pickupScheduleFields').classList.toggle('hidden', r.value !== 'schedule' || !r.checked);
+    });
+  });
+  $('pickupForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const mode = document.querySelector('input[name="pickupMode"]:checked')?.value || 'now';
+    if (mode === 'schedule') {
+      const d = $('pickupDateSelect').value;
+      const hh = $('pickupHourSelect').value;
+      const mm = $('pickupMinSelect').value;
+      pickupState = { mode: 'schedule', label: `${d}, ${hh}:${mm}` };
+    } else {
+      pickupState = { mode: 'now', label: 'Diambil Sekarang' };
+    }
+    closeModal('pickupModal');
+    renderCustomer();
+    showToast(`Waktu ambil diatur: ${pickupState.label}.`);
+  });
+
+  $('customerHistoryList').addEventListener('click', (e) => {
+    const oid = e.target.closest('[data-rate-order]')?.dataset.rateOrder;
+    if (!oid) return;
+    const o = appState.orders.find((x) => x.id === oid);
+    if (!o) return;
+    pendingOrderForRating = oid;
+    selectedRatingStars = Number(o.rating) || 5;
+    updateStarButtons();
+    $('ratingOrderTitle').textContent = `Beri Rating — ${oid}`;
+    $('ratingReviewInput').value = o.review || '';
+    openModal('ratingModal', '#submitRatingBtn');
+  });
+  $('cancelRatingBtn').addEventListener('click', () => closeModal('ratingModal'));
   document.querySelectorAll('[data-sample-code]').forEach((btn) => {
     btn.addEventListener('click', () => {
       $('promoInput').value = btn.dataset.sampleCode;
@@ -886,7 +999,7 @@ function bindCustomerEvents() {
     }
     const discPct = getActiveDiscountPct();
     const total = cart.reduce((s, c) => s + Math.round(c.price * (1 - discPct / 100)) * c.qty, 0);
-    $('qrisBranchInfo').textContent = `${branchName(selectedCustomerBranch)} — Pemesan: ${name}`;
+    $('qrisBranchInfo').textContent = `${branchName(selectedCustomerBranch)} · Ambil di Outlet (${pickupState.label}) — ${name}`;
     $('qrisAmountText').textContent = fmtRp(total);
     openModal('qrisModal', '#confirmQrisBtn');
   });
@@ -909,6 +1022,8 @@ function bindCustomerEvents() {
         id: orderId,
         createdAt: new Date().toISOString(),
         branchId: selectedCustomerBranch,
+        orderType: 'Ambil di Outlet',
+        pickupTime: pickupState.label,
         customerName: $('custNameInput').value.trim(),
         whatsapp: $('custWaInput').value.trim(),
         promoCode: activePromoCode,
@@ -927,13 +1042,7 @@ function bindCustomerEvents() {
       cart = [];
       closeModal('qrisModal');
       await persistAndRender();
-
-      pendingOrderForRating = orderId;
-      selectedRatingStars = 5;
-      updateStarButtons();
-      $('ratingOrderTitle').textContent = `Pesanan ${orderId} Lunas via QRIS`;
-      $('ratingReviewInput').value = '';
-      openModal('ratingModal', '#submitRatingBtn');
+      showToast(`Pesanan ${orderId} lunas. Anda dapat memberi rating kapan saja di Riwayat Pesanan.`);
     } finally {
       btn.disabled = false;
     }

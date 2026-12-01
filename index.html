@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./img/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body data-entry="customer">
   <header class="topbar">
@@ -39,6 +39,7 @@
 
       <div class="nav-group">
         <span id="syncBadge" class="meta-status"><span class="status-dot"></span>Memuat…</span>
+        <a href="#orderHistorySection" class="btn btn-ghost btn-sm nav-link-btn">Riwayat Pesanan</a>
       </div>
     </div>
   </header>
@@ -74,6 +75,20 @@
             <span id="cartBranchLabel" class="badge badge-sky">Cabang Kuta</span>
           </div>
 
+          <div class="pickup-card" aria-label="Tipe pemesanan dan waktu pengambilan">
+            <div class="pickup-row">
+              <span class="muted-text">Tipe Pemesanan</span>
+              <span class="badge badge-muted">Ambil di Outlet</span>
+            </div>
+            <div class="pickup-row pickup-row-top">
+              <div>
+                <div style="font-size: 0.78rem; color: var(--muted);">Waktu Pengambilan</div>
+                <strong id="pickupSummaryText" style="font-size: 0.88rem;">Diambil Sekarang</strong>
+              </div>
+              <button id="openPickupBtn" type="button" class="btn btn-ghost btn-sm">Pilih Waktu</button>
+            </div>
+          </div>
+
           <div id="cartList" style="margin-bottom: 12px;"></div>
 
           <div class="checkout-stack">
@@ -107,6 +122,14 @@
           </div>
         </aside>
       </div>
+
+      <section id="orderHistorySection" class="card" style="margin-top: 20px;" aria-label="Riwayat pesanan konsumen">
+        <div class="row-between" style="margin-bottom: 12px;">
+          <h2 style="margin: 0; font-size: 1.08rem;">Riwayat Pesanan</h2>
+          <span class="muted-note">Beri atau ubah rating kapan saja</span>
+        </div>
+        <div id="customerHistoryList" class="history-grid"></div>
+      </section>
     </section>
   </main>
 
@@ -167,8 +190,8 @@
   <!-- Modal 3: Customer Rating -->
   <div id="ratingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ratingOrderTitle">
     <div class="modal-card" style="text-align: center;">
-      <span class="badge badge-emerald" style="margin-bottom: 8px;">Pembayaran Berhasil</span>
-      <h2 id="ratingOrderTitle" style="margin: 0 0 6px;">Pesanan Diterima</h2>
+      <span class="badge badge-sky" style="margin-bottom: 8px;">Penilaian Pesanan</span>
+      <h2 id="ratingOrderTitle" style="margin: 0 0 6px;">Beri Rating Pesanan</h2>
       <p style="margin: 0 0 10px; font-size: 0.85rem; color: var(--muted);">Beri rating kepuasan untuk evaluasi Owner:</p>
       <div id="starPicker" class="star-row" role="group" aria-label="Pilih rating bintang">
         <button type="button" class="star-btn lit" data-star="1" aria-label="1 bintang" aria-pressed="true"><span aria-hidden="true">★</span></button>
@@ -179,13 +202,51 @@
       </div>
       <label class="sr-only" for="ratingReviewInput">Ulasan singkat</label>
       <textarea id="ratingReviewInput" rows="2" maxlength="300" placeholder="Ulasan singkat rasa atau kesegaran dimsum (opsional)…" style="margin: 10px 0 12px;"></textarea>
-      <button id="submitRatingBtn" type="button" class="btn btn-sky" style="width: 100%;">Kirim Rating &amp; Tutup</button>
+      <div class="modal-actions">
+        <button id="submitRatingBtn" type="button" class="btn btn-accent" style="flex: 1;">Kirim Rating</button>
+        <button id="cancelRatingBtn" type="button" class="btn btn-ghost">Nanti Saja</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Pickup Schedule -->
+  <div id="pickupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pickupModalTitle">
+    <div class="modal-card">
+      <div class="row-between" style="margin-bottom: 12px;">
+        <h2 id="pickupModalTitle" style="margin: 0; font-size: 1.15rem;">Pilih Waktu Pengambilan</h2>
+        <button id="cancelPickupBtn" type="button" class="btn btn-ghost btn-icon" aria-label="Tutup pilihan waktu"><span aria-hidden="true">✕</span></button>
+      </div>
+      <form id="pickupForm" class="form-stack">
+        <label class="pickup-option">
+          <input type="radio" name="pickupMode" value="now" checked />
+          <span><strong>Diambil Sekarang</strong><br/><span class="muted-note">Pesanan langsung disiapkan saat pembayaran lunas</span></span>
+        </label>
+        <label class="pickup-option">
+          <input type="radio" name="pickupMode" value="schedule" />
+          <span><strong>Jadwalkan Pengambilan</strong><br/><span class="muted-note">Pilih hari dan jam ambil di outlet</span></span>
+        </label>
+        <div id="pickupScheduleFields" class="pickup-schedule-grid hidden">
+          <div>
+            <label class="field-label" for="pickupDateSelect">Tanggal</label>
+            <select id="pickupDateSelect"></select>
+          </div>
+          <div>
+            <label class="field-label" for="pickupHourSelect">Jam</label>
+            <select id="pickupHourSelect"></select>
+          </div>
+          <div>
+            <label class="field-label" for="pickupMinSelect">Menit</label>
+            <select id="pickupMinSelect"></select>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-accent">Simpan</button>
+      </form>
     </div>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./config.js"></script>
-  <script type="module" src="./app.js?v=9"></script>
+  <script type="module" src="./app.js?v=10"></script>
 </body>
 </html>
