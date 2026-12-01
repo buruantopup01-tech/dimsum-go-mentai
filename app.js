@@ -826,6 +826,22 @@ async function handleReturSubmit(e) {
 // ==================== EVENT BINDINGS ====================
 function bindGlobalModalKeys() {
   document.addEventListener('keydown', (e) => {
+    const activeModal = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].pop();
+    if (e.key === 'Tab' && activeModal) {
+      const focusables = [...activeModal.querySelectorAll('button:not(:disabled), input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')]
+        .filter((el) => el.offsetParent !== null);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+      return;
+    }
     if (e.key !== 'Escape') return;
     if (ENTRY === 'customer') {
       if (!$('qrisModal').classList.contains('hidden')) closeModal('qrisModal');
@@ -852,6 +868,21 @@ function bindEvents() {
   else bindStaffEvents();
 }
 
+function populatePickupHours() {
+  const dateSel = $('pickupDateSelect');
+  const hourSel = $('pickupHourSelect');
+  if (!dateSel || !hourSel) return;
+  const isToday = dateSel.selectedIndex === 0;
+  const nowHour = new Date().getHours();
+  const minHour = isToday ? Math.max(8, nowHour + 1) : 8;
+  const hours = [];
+  for (let h = minHour; h <= 22; h++) {
+    const hh = String(h).padStart(2, '0');
+    hours.push(`<option value="${hh}">${hh}</option>`);
+  }
+  hourSel.innerHTML = hours.length ? hours.join('') : '<option value="22">22</option>';
+}
+
 function populatePickupOptions() {
   const dateSel = $('pickupDateSelect');
   const hourSel = $('pickupHourSelect');
@@ -859,21 +890,17 @@ function populatePickupOptions() {
   if (!dateSel || !hourSel || !minSel) return;
 
   const fmt = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  const now = new Date();
+  const startOffset = now.getHours() >= 22 ? 1 : 0;
   const days = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = startOffset; i < startOffset + 4; i++) {
     const d = new Date(Date.now() + i * 86400000);
     const label = fmt.format(d);
     days.push(`<option value="${esc(label)}">${esc(label)}</option>`);
   }
   dateSel.innerHTML = days.join('');
-
-  const hours = [];
-  for (let h = 8; h <= 22; h++) {
-    const hh = String(h).padStart(2, '0');
-    hours.push(`<option value="${hh}">${hh}</option>`);
-  }
-  hourSel.innerHTML = hours.join('');
-  hourSel.value = String(Math.min(22, Math.max(8, new Date().getHours() + 1))).padStart(2, '0');
+  dateSel.addEventListener('change', populatePickupHours);
+  populatePickupHours();
 
   minSel.innerHTML = ['00', '15', '30', '45'].map((m) => `<option value="${m}">${m}</option>`).join('');
 }
@@ -983,17 +1010,39 @@ function bindCustomerEvents() {
     renderCustomer();
   });
 
+  const setFieldErr = (inputId, errId, msg) => {
+    const inp = $(inputId);
+    const err = $(errId);
+    if (msg) {
+      inp.setAttribute('aria-invalid', 'true');
+      err.textContent = msg;
+      err.classList.remove('hidden');
+    } else {
+      inp.removeAttribute('aria-invalid');
+      err.textContent = '';
+      err.classList.add('hidden');
+    }
+  };
+  $('custNameInput').addEventListener('input', () => {
+    if ($('custNameInput').value.trim()) setFieldErr('custNameInput', 'custNameErr', '');
+  });
+  $('custWaInput').addEventListener('input', () => {
+    if ($('custWaInput').value.replace(/\D/g, '').length >= 8) setFieldErr('custWaInput', 'custWaErr', '');
+  });
+
   $('checkoutQrisBtn').addEventListener('click', () => {
     const name = $('custNameInput').value.trim();
     const wa = $('custWaInput').value.trim();
     const waDigits = wa.replace(/\D/g, '');
+    setFieldErr('custNameInput', 'custNameErr', '');
+    setFieldErr('custWaInput', 'custWaErr', '');
     if (!name) {
-      showToast('Isi Nama Pemesan terlebih dahulu.');
+      setFieldErr('custNameInput', 'custNameErr', 'Isi nama pemesan terlebih dahulu.');
       $('custNameInput').focus();
       return;
     }
     if (waDigits.length < 8) {
-      showToast('Isi No. WhatsApp yang valid (minimal 8 digit).');
+      setFieldErr('custWaInput', 'custWaErr', 'Isi nomor WhatsApp minimal 8 digit.');
       $('custWaInput').focus();
       return;
     }

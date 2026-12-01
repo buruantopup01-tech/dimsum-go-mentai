@@ -62,6 +62,20 @@ h1, h2, h3, h4 { text-wrap: balance; font-weight: 600; }
   border: 0;
 }
 
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  background: var(--sky);
+  color: var(--sky-ink);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus-visible { top: 12px; }
+
 .num { font-variant-numeric: tabular-nums; }
 
 .container {
