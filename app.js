@@ -1,0 +1,1002 @@
+import { loadState, saveState, resetState, getCloudConfig, saveCloudConfig } from './db.js';
+
+let appState = null;
+let currentRole = 'customer';
+let unlocked = { adminBranch: null, isOwner: false };
+let activeAdminTab = 'orders';
+let activePromoCode = '';
+let selectedCustomerBranch = 'kuta';
+let cart = [];
+let pendingOrderForRating = null;
+let selectedRatingStars = 5;
+let pendingBomOrderId = null;
+let pendingReceiptPoNo = null;
+let pendingReturDraft = null;
+let toastTimer = null;
+
+const $ = (id) => document.getElementById(id);
+
+function esc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtRp(n) {
+  return 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
+}
+
+function showToast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3600);
+}
+
+function updateSyncBadge(mode, syncError) {
+  const b = $('syncBadge');
+  if (mode === 'cloud') {
+    b.className = 'badge badge-emerald';
+    b.textContent = 'Cloud Sync Aktif';
+  } else if (mode === 'local-fallback') {
+    b.className = 'badge badge-amber';
+    b.textContent = 'Fallback Lokal (Cek Cloud)';
+    b.title = syncError || '';
+  } else {
+    b.className = 'badge badge-sky';
+    b.textContent = 'Mode Lokal (Gratis)';
+  }
+}
+
+function findCampaign(code) {
+  const norm = (code || '').trim().toUpperCase();
+  return appState.campaigns.find((c) => c.code.toUpperCase() === norm) || null;
+}
+
+function getActiveDiscountPct() {
+  const camp = findCampaign(activePromoCode);
+  return camp && camp.active ? Number(camp.discountPct) : 0;
+}
+
+function branchName(branchId) {
+  const b = appState.branches.find((x) => x.id === branchId);
+  return b ? b.name : branchId;
+}
+
+// ==================== INITIALIZATION ====================
+async function initApp() {
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  const updateOnlineStatus = () => {
+    $('offlineBanner').classList.toggle('hidden', navigator.onLine);
+  };
+  window.addEventListener('online', updateOnlineStatus);
+  window.addEventListener('offline', updateOnlineStatus);
+  updateOnlineStatus();
+
+  const loaded = await loadState();
+  appState = loaded.state;
+  updateSyncBadge(loaded.mode, loaded.syncError);
+
+  bindEvents();
+  populateBranchSelects();
+  renderAll();
+}
+
+function populateBranchSelects() {
+  const opts = appState.branches.map((b) => `<option value="${esc(b.id)}">${esc(b.name)} (${esc(b.area)})</option>`).join('');
+  $('customerBranchSelect').innerHTML = opts;
+  $('customerBranchSelect').value = selectedCustomerBranch;
+  $('adminBranchSelect').innerHTML = opts;
+}
+
+async function persistAndRender() {
+  const res = await saveState(appState);
+  updateSyncBadge(res.mode, res.syncError);
+  renderAll();
+}
+
+// ==================== ROLE NAVIGATION & PIN AUTH ====================
+function requestRoleSwitch(targetRole) {
+  if (targetRole === 'customer') {
+    currentRole = 'customer';
+    renderAll();
+    return;
+  }
+  if (targetRole === 'admin' && (unlocked.adminBranch || unlocked.isOwner)) {
+    currentRole = 'admin';
+    renderAll();
+    return;
+  }
+  if (targetRole === 'owner' && unlocked.isOwner) {
+    currentRole = 'owner';
+    renderAll();
+    return;
+  }
+
+  $('pinErrorText').classList.add('hidden');
+  $('pinCodeInput').value = '';
+  $('pinModalTitle').textContent = targetRole === 'owner' ? 'Login Owner Dimsum Go Mentai' : 'Login Admin Cabang';
+  $('pinAccountSelect').value = targetRole === 'owner' ? 'owner' : 'kuta';
+  $('pinModal').dataset.targetRole = targetRole;
+  $('pinModal').classList.remove('hidden');
+}
+
+function handlePinSubmit(e) {
+  e.preventDefault();
+  const account = $('pinAccountSelect').value;
+  const pin = $('pinCodeInput').value.trim();
+  const pins = (window.DIMSUM_CONFIG && window.DIMSUM_CONFIG.ADMIN_PINS) || { kuta: '1111', denpasar: '2222', owner: '9999' };
+
+  if (pin !== pins[account]) {
+    $('pinErrorText').textContent = 'PIN salah. Periksa PIN untuk akun yang dipilih.';
+    $('pinErrorText').classList.remove('hidden');
+    return;
+  }
+
+  if (account === 'owner') {
+    unlocked.isOwner = true;
+    unlocked.adminBranch = $('adminBranchSelect').value || 'kuta';
+    currentRole = $('pinModal').dataset.targetRole === 'admin' ? 'admin' : 'owner';
+  } else {
+    unlocked.isOwner = false;
+    unlocked.adminBranch = account;
+    currentRole = 'admin';
+  }
+
+  $('pinModal').classList.add('hidden');
+  showToast(account === 'owner' ? 'Akses Owner dibuka.' : `Akses ${branchName(account)} dibuka.`);
+  renderAll();
+}
+
+function lockAccess() {
+  unlocked = { adminBranch: null, isOwner: false };
+  currentRole = 'customer';
+  showToast('Akses internal dikunci kembali.');
+  renderAll();
+}
+
+// ==================== RENDERING ====================
+function renderAll() {
+  $('viewCustomer').classList.toggle('hidden', currentRole !== 'customer');
+  $('viewAdmin').classList.toggle('hidden', currentRole !== 'admin');
+  $('viewOwner').classList.toggle('hidden', currentRole !== 'owner');
+  $('lockRoleBtn').classList.toggle('hidden', !unlocked.adminBranch && !unlocked.isOwner);
+
+  document.querySelectorAll('[data-role-tab]').forEach((btn) => {
+    const r = btn.dataset.roleTab;
+    btn.className = 'role-btn' + (r === currentRole ? ` active-${r}` : '');
+  });
+
+  if (currentRole === 'customer') renderCustomer();
+  if (currentRole === 'admin') renderAdmin();
+  if (currentRole === 'owner') renderOwner();
+}
+
+// -------------------- CUSTOMER RENDER --------------------
+function renderCustomer() {
+  const promoModalOpen = !activePromoCode;
+  $('promoModal').classList.toggle('hidden', !promoModalOpen);
+
+  const camp = findCampaign(activePromoCode);
+  const discPct = getActiveDiscountPct();
+  $('activePromoBadge').textContent = activePromoCode ? `Kode Aktif: ${activePromoCode}` : 'Kode Promo: Wajib Diisi';
+  if (camp && camp.active) {
+    $('activePromoInfo').textContent = `Diskon ${camp.discountPct}% (${camp.platform}) — berlaku berulang kali`;
+  } else if (camp && !camp.active) {
+    $('activePromoInfo').textContent = `Kampanye ${camp.code} sedang nonaktif (diskon 0%)`;
+  } else if (activePromoCode) {
+    $('activePromoInfo').textContent = 'Kode bebas terlacak untuk referensi SMM (diskon 0%)';
+  } else {
+    $('activePromoInfo').textContent = '';
+  }
+
+  $('cartBranchLabel').textContent = branchName(selectedCustomerBranch);
+
+  // Average rating per product from customer orders
+  const ratedOrders = appState.orders.filter((o) => Number(o.rating) > 0);
+  const avgAll = ratedOrders.length ? (ratedOrders.reduce((s, o) => s + Number(o.rating), 0) / ratedOrders.length).toFixed(1) : 'Baru';
+
+  $('productGrid').innerHTML = appState.products.map((p) => {
+    const finalPrice = Math.round(p.price * (1 - discPct / 100));
+    const inCart = cart.find((c) => c.productId === p.id);
+    const qty = inCart ? inCart.qty : 0;
+    return `
+      <article class="product-card">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:start; gap:8px; margin-bottom:6px;">
+            <h3>${esc(p.name)}</h3>
+            <span class="badge badge-amber">${esc(p.tag)}</span>
+          </div>
+          <p class="product-desc">${esc(p.desc)}</p>
+          <div class="product-bom">Resep/Porsi: ${esc(p.bomHint)}</div>
+        </div>
+        <div>
+          <div style="font-size:0.75rem; color:var(--amber-bright); margin-bottom:6px;">★ Rating Toko: ${esc(avgAll)}</div>
+          <div class="price-row">
+            <div>
+              ${discPct > 0 ? `<span class="price-strike">${fmtRp(p.price)}</span>` : ''}
+              <span class="price-final">${fmtRp(finalPrice)}</span>
+            </div>
+            ${qty === 0
+              ? `<button type="button" class="btn btn-sky btn-sm" data-add-cart="${p.id}">+ Pesan</button>`
+              : `<div style="display:flex; align-items:center; gap:6px;">
+                   <button type="button" class="btn btn-ghost btn-sm" data-dec-cart="${p.id}">-</button>
+                   <strong>${qty}</strong>
+                   <button type="button" class="btn btn-sky btn-sm" data-inc-cart="${p.id}">+</button>
+                 </div>`
+            }
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  if (cart.length === 0) {
+    $('cartList').innerHTML = `<div style="text-align:center; padding:18px; color:var(--muted); border:1px dashed var(--border); border-radius:10px; font-size:0.84rem;">Keranjang cabang masih kosong.</div>`;
+  } else {
+    $('cartList').innerHTML = cart.map((item) => {
+      const unitFinal = Math.round(item.price * (1 - discPct / 100));
+      return `
+        <div class="cart-item">
+          <div>
+            <div style="font-weight:700; font-size:0.85rem;">${esc(item.name)}</div>
+            <div style="font-size:0.76rem; color:var(--muted);">${item.qty} x ${fmtRp(unitFinal)}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <strong style="font-size:0.86rem;">${fmtRp(unitFinal * item.qty)}</strong>
+            <button type="button" class="btn btn-ghost btn-sm" data-rm-cart="${item.productId}" aria-label="Hapus">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const subtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
+  const total = cart.reduce((s, c) => s + Math.round(c.price * (1 - discPct / 100)) * c.qty, 0);
+  const discAmt = subtotal - total;
+
+  $('cartSubtotal').textContent = fmtRp(subtotal);
+  $('cartDiscountPct').textContent = `${discPct}%`;
+  $('cartDiscountAmt').textContent = `- ${fmtRp(discAmt)}`;
+  $('cartTotal').textContent = fmtRp(total);
+  $('checkoutQrisBtn').disabled = cart.length === 0 || !activePromoCode;
+}
+
+// -------------------- ADMIN CABANG RENDER --------------------
+function renderAdmin() {
+  const bId = unlocked.isOwner ? ($('adminBranchSelect').value || 'kuta') : (unlocked.adminBranch || 'kuta');
+  $('adminBranchSwitchWrap').classList.toggle('hidden', !unlocked.isOwner);
+  $('adminBranchSelect').value = bId;
+  $('adminBranchTitle').textContent = `Operasional ${branchName(bId)}`;
+
+  document.querySelectorAll('[data-admin-tab]').forEach((t) => {
+    t.classList.toggle('active', t.dataset.adminTab === activeAdminTab);
+  });
+  $('adminPanelOrders').classList.toggle('hidden', activeAdminTab !== 'orders');
+  $('adminPanelStock').classList.toggle('hidden', activeAdminTab !== 'stock');
+  $('adminPanelPo').classList.toggle('hidden', activeAdminTab !== 'po');
+
+  // Panel 1: Orders & Manual BOM Update
+  const branchOrders = appState.orders.filter((o) => o.branchId === bId);
+  if (branchOrders.length === 0) {
+    $('adminOrdersList').innerHTML = `<p style="color:var(--muted); font-size:0.86rem;">Belum ada pesanan online masuk untuk cabang ini.</p>`;
+  } else {
+    $('adminOrdersList').innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>No. Order</th>
+              <th>Konsumen &amp; Promo</th>
+              <th>Menu Dipesan</th>
+              <th>Pembayaran</th>
+              <th>Status Stok BOM</th>
+              <th>Aksi Admin Cabang</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${branchOrders.map((o) => `
+              <tr>
+                <td><strong>${esc(o.id)}</strong></td>
+                <td>
+                  <div>${esc(o.customerName)} (${esc(o.whatsapp)})</div>
+                  <span class="badge badge-sky">${esc(o.promoCode)}</span>
+                </td>
+                <td>${o.items.map((it) => `${esc(it.name)} x${it.qty}`).join('<br/>')}</td>
+                <td><strong>${fmtRp(o.total)}</strong><br/><span class="badge badge-emerald">${esc(o.paymentStatus)}</span></td>
+                <td>${o.bomUpdated
+                  ? `<span class="badge badge-emerald">BOM Sudah Dipotong</span>`
+                  : `<span class="badge badge-amber">Menunggu Potong Manual</span>`
+                }</td>
+                <td>
+                  <button type="button" class="btn ${o.bomUpdated ? 'btn-ghost' : 'btn-amber'} btn-sm" data-open-bom="${esc(o.id)}">
+                    ${o.bomUpdated ? 'Potong Lagi' : 'Update Stok BOM Manual'}
+                  </button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // Panel 2: Branch Stock, Safety Stock & Qualitative QC
+  const inv = appState.branchInventory[bId] || [];
+  $('adminStockBody').innerHTML = inv.map((m) => {
+    const isCritical = Number(m.qty) <= Number(m.safety);
+    const qcOptions = ['Sangat Segar', 'Layak Pakai', 'Rusak / Reject'].map((opt) =>
+      `<option value="${opt}" ${m.qc === opt ? 'selected' : ''}>${opt}</option>`
+    ).join('');
+    return `
+      <tr>
+        <td><strong>${esc(m.name)}</strong><br/><span style="font-size:0.75rem; color:var(--muted);">Supplier: ${esc(m.supplier)}</span></td>
+        <td style="min-width:130px;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <input type="number" step="0.1" min="0" value="${Number(m.qty)}" data-stock-qty="${esc(m.id)}" style="width:82px;" />
+            <span style="font-size:0.8rem; color:var(--muted);">${esc(m.unit)}</span>
+          </div>
+        </td>
+        <td>${Number(m.safety)} ${esc(m.unit)}</td>
+        <td>${isCritical
+          ? `<span class="badge badge-rose">KRITIS (Order PO)</span>`
+          : `<span class="badge badge-emerald">Aman</span>`
+        }</td>
+        <td>
+          <select data-stock-qc="${esc(m.id)}" style="min-width:165px;">
+            ${qcOptions}
+          </select>
+        </td>
+        <td>
+          <button type="button" class="btn btn-sky btn-sm" data-create-po="${esc(m.id)}">Order PO</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  // Panel 3: PO, 1:1 Goods Receipt & Retur
+  const branchPos = appState.purchaseOrders.filter((p) => p.branchId === bId);
+  $('adminPoList').innerHTML = branchPos.length === 0
+    ? `<p style="color:var(--muted); font-size:0.85rem;">Belum ada Purchase Order di cabang ini.</p>`
+    : branchPos.map((p) => {
+      const hasReceipt = appState.goodsReceipts.some((r) => r.noPo === p.noPo);
+      return `
+        <div class="cart-item" style="align-items:start;">
+          <div>
+            <strong>${esc(p.noPo)}</strong> — ${esc(p.itemName)} (${p.qty} ${esc(p.unit)})
+            <div style="font-size:0.76rem; color:var(--muted);">Supplier: ${esc(p.supplier)} | Status: ${esc(p.status)}</div>
+          </div>
+          <div>
+            ${hasReceipt
+              ? `<span class="badge badge-emerald">Diterima (1:1)</span>`
+              : `<button type="button" class="btn btn-emerald btn-sm" data-open-receipt="${esc(p.noPo)}">Terima Barang (1:1)</button>`
+            }
+          </div>
+        </div>
+      `;
+    }).join('');
+
+  const branchReturns = appState.supplierReturns.filter((r) => r.branchId === bId);
+  $('adminReturnsList').innerHTML = branchReturns.length === 0
+    ? `<p style="color:var(--muted); font-size:0.85rem;">Belum ada dokumen retur bahan rusak di cabang ini.</p>`
+    : branchReturns.map((ret) => `
+        <div class="alert-box alert-danger" style="margin-bottom:8px;">
+          <div>
+            <strong>${esc(ret.noRetur)}</strong> — ${esc(ret.itemName)} (${ret.qty} ${esc(ret.unit)})<br/>
+            <span style="font-size:0.78rem;">Ref: ${esc(ret.refNo)} | Supplier: ${esc(ret.supplier)} | Alasan: ${esc(ret.reason)}</span>
+          </div>
+          <span class="badge badge-rose">${esc(ret.status)}</span>
+        </div>
+      `).join('');
+}
+
+// -------------------- OWNER DASHBOARD RENDER --------------------
+function renderOwner() {
+  // 1. Dynamic Alerts (Rule 8)
+  const alerts = [];
+  for (const b of appState.branches) {
+    const crits = (appState.branchInventory[b.id] || []).filter((i) => Number(i.qty) <= Number(i.safety));
+    if (crits.length > 0) {
+      alerts.push({
+        type: 'danger',
+        msg: `<strong>Stok Kritis (${esc(b.name)}):</strong> ${crits.map((c) => `${esc(c.name)} sisa ${c.qty} ${esc(c.unit)} (batas ${c.safety})`).join(', ')}`
+      });
+    }
+    const rejects = (appState.branchInventory[b.id] || []).filter((i) => i.qc === 'Rusak / Reject');
+    if (rejects.length > 0) {
+      alerts.push({
+        type: 'warn',
+        msg: `<strong>Audit Mutu Reject (${esc(b.name)}):</strong> ${rejects.map((c) => esc(c.name)).join(', ')} — cek Retur Supplier.`
+      });
+    }
+  }
+
+  for (const camp of appState.campaigns) {
+    const rev = appState.orders
+      .filter((o) => o.promoCode.toUpperCase() === camp.code.toUpperCase())
+      .reduce((s, o) => s + Number(o.total), 0);
+    if (camp.adSpend > rev) {
+      alerts.push({
+        type: 'danger',
+        msg: `<strong>Kampanye SMM Merugi (${esc(camp.code)} — ${esc(camp.platform)}):</strong> Biaya iklan ${fmtRp(camp.adSpend)} melebihi omzet promo ${fmtRp(rev)} (defisit ${fmtRp(camp.adSpend - rev)}).`
+      });
+    }
+  }
+
+  $('ownerAlertsWrap').innerHTML = alerts.length === 0
+    ? `<div class="alert-box alert-ok"><span><strong>Semua Indikator Aman:</strong> Tidak ada stok kritis maupun kampanye SMM yang merugi.</span></div>`
+    : alerts.map((a) => `<div class="alert-box alert-${a.type}"><span>${a.msg}</span></div>`).join('');
+
+  // 2. KPI Cards
+  const totalRev = appState.orders.reduce((s, o) => s + Number(o.total), 0);
+  const kutaRev = appState.orders.filter((o) => o.branchId === 'kuta').reduce((s, o) => s + Number(o.total), 0);
+  const dpsRev = appState.orders.filter((o) => o.branchId === 'denpasar').reduce((s, o) => s + Number(o.total), 0);
+
+  const rated = appState.orders.filter((o) => Number(o.rating) > 0);
+  const avgRating = rated.length ? (rated.reduce((s, o) => s + Number(o.rating), 0) / rated.length).toFixed(1) : '-';
+
+  const allQc = Object.values(appState.branchInventory).flat().map((i) => i.qc);
+  const hasReject = allQc.includes('Rusak / Reject');
+  const kitchenStatus = hasReject ? 'Perlu Tindakan (Ada Reject)' : (allQc.every((q) => q === 'Sangat Segar') ? 'Sangat Segar' : 'Layak Pakai');
+
+  $('ownerKpiGrid').innerHTML = `
+    <div class="card">
+      <div class="kpi-sub">Total Pendapatan (2 Cabang)</div>
+      <div class="kpi-val" style="color:var(--emerald-bright);">${fmtRp(totalRev)}</div>
+      <div class="kpi-sub">Kuta: ${fmtRp(kutaRev)} | Denpasar: ${fmtRp(dpsRev)}</div>
+    </div>
+    <div class="card">
+      <div class="kpi-sub">Pesanan &amp; Kepuasan Konsumen</div>
+      <div class="kpi-val" style="color:var(--sky-bright);">${appState.orders.length} Order (★ ${esc(avgRating)})</div>
+      <div class="kpi-sub">Dari ${rated.length} ulasan pelanggan terverifikasi</div>
+    </div>
+    <div class="card">
+      <div class="kpi-sub">Status Mutu Dapur (Kualitatif)</div>
+      <div class="kpi-val" style="font-size:1.2rem; color:${hasReject ? 'var(--rose-bright)' : 'var(--amber-bright)'};">${esc(kitchenStatus)}</div>
+      <div class="kpi-sub">Tanpa skor numerik (sesuai standar QC)</div>
+    </div>
+    <div class="card">
+      <div class="kpi-sub">PO &amp; Retur Supplier</div>
+      <div class="kpi-val">${appState.purchaseOrders.length} PO / ${appState.supplierReturns.length} Retur</div>
+      <div class="kpi-sub">${appState.orders.filter((o) => !o.bomUpdated).length} pesanan menunggu update BOM</div>
+    </div>
+  `;
+
+  // 3. SMM Effectiveness Table
+  const knownCodes = new Set(appState.campaigns.map((c) => c.code.toUpperCase()));
+  const extraCodes = [...new Set(appState.orders.map((o) => o.promoCode.toUpperCase()))]
+    .filter((code) => code && !knownCodes.has(code))
+    .map((code) => ({ id: null, code, platform: 'Kode Bebas Konsumen', discountPct: 0, adSpend: 0, active: true }));
+
+  const allPromoRows = [...appState.campaigns, ...extraCodes];
+  $('ownerSmmBody').innerHTML = allPromoRows.map((c) => {
+    const matching = appState.orders.filter((o) => o.promoCode.toUpperCase() === c.code.toUpperCase());
+    const omzet = matching.reduce((s, o) => s + Number(o.total), 0);
+    const net = omzet - Number(c.adSpend);
+    const isLoss = Number(c.adSpend) > omzet;
+    return `
+      <tr>
+        <td><strong>${esc(c.code)}</strong></td>
+        <td>${esc(c.platform)}</td>
+        <td>${c.discountPct}%</td>
+        <td>${fmtRp(c.adSpend)}</td>
+        <td><strong>${matching.length}x</strong> (${fmtRp(omzet)})</td>
+        <td style="color:${isLoss ? 'var(--rose-bright)' : 'var(--emerald-bright)'}; font-weight:700;">
+          ${net >= 0 ? '+' : ''}${fmtRp(net)}
+        </td>
+        <td>
+          ${c.id !== null
+            ? `<button type="button" class="btn btn-sm ${c.active ? 'btn-emerald' : 'btn-ghost'}" data-toggle-camp="${c.id}">
+                 ${c.active ? 'Aktif' : 'Nonaktif'}
+               </button>`
+            : `<span class="badge badge-sky">Organik</span>`
+          }
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  // 4. Per Menu Sales & Reviews
+  const menuStats = appState.products.map((p) => {
+    let qty = 0;
+    let rev = 0;
+    for (const o of appState.orders) {
+      const mult = 1 - (Number(o.discountPct) || 0) / 100;
+      for (const it of o.items) {
+        if (it.productId === p.id) {
+          qty += Number(it.qty);
+          rev += Math.round(it.price * mult) * Number(it.qty);
+        }
+      }
+    }
+    return { name: p.name, qty, rev };
+  }).sort((a, b) => b.qty - a.qty);
+
+  $('ownerMenuBody').innerHTML = menuStats.map((m) => `
+    <tr>
+      <td><strong>${esc(m.name)}</strong></td>
+      <td>${m.qty} Porsi</td>
+      <td style="color:var(--emerald-bright); font-weight:700;">${fmtRp(m.rev)}</td>
+    </tr>
+  `).join('');
+
+  const recentReviews = [...rated].reverse().slice(0, 4);
+  $('ownerReviewsList').innerHTML = recentReviews.length === 0
+    ? `<p style="color:var(--muted); font-size:0.84rem;">Belum ada ulasan.</p>`
+    : recentReviews.map((r) => `
+      <div class="cart-item" style="align-items:start;">
+        <div>
+          <strong>${esc(r.customerName)}</strong> (${esc(branchName(r.branchId))}) — <span style="color:var(--amber-bright);">★ ${r.rating}/5</span>
+          <div style="font-size:0.78rem; color:var(--muted);">${esc(r.review || 'Tanpa komentar tertulis')}</div>
+        </div>
+        <span class="badge badge-sky">${esc(r.promoCode)}</span>
+      </div>
+    `).join('');
+}
+
+// ==================== WORKFLOW ACTIONS ====================
+function openBomModal(orderId) {
+  const order = appState.orders.find((o) => o.id === orderId);
+  if (!order) return;
+  pendingBomOrderId = orderId;
+  $('bomOrderId').textContent = order.id;
+  $('bomOrderSummary').textContent = `${order.items.map((i) => `${i.name} (${i.qty}x)`).join(', ')} — ${branchName(order.branchId)}`;
+
+  const totalPorsi = order.items.reduce((s, i) => s + Number(i.qty), 0);
+  const suggestions = {
+    'Fillet Dada Ayam Giling': +(totalPorsi * 0.05).toFixed(2),
+    'Udang Kupas Segar': +(totalPorsi * 0.015).toFixed(2),
+    'Keju Mozzarella Batang': +(totalPorsi * 0.02).toFixed(2),
+    'Kulit Pangsit Dimsum': +(totalPorsi * 0.1).toFixed(1)
+  };
+
+  const inv = appState.branchInventory[order.branchId] || [];
+  $('bomFieldsContainer').innerHTML = inv.map((m) => `
+    <div style="display:grid; grid-template-columns:1fr 140px; gap:10px; align-items:center; background:var(--surface-2); padding:9px 12px; border-radius:10px;">
+      <div>
+        <strong>${esc(m.name)}</strong>
+        <div style="font-size:0.75rem; color:var(--muted);">Stok saat ini: ${m.qty} ${esc(m.unit)}</div>
+      </div>
+      <div>
+        <input type="number" step="0.01" min="0" data-bom-mat="${esc(m.id)}" value="${suggestions[m.name] ?? 0}" />
+      </div>
+    </div>
+  `).join('');
+
+  $('bomModal').classList.remove('hidden');
+}
+
+async function handleBomSubmit(e) {
+  e.preventDefault();
+  const order = appState.orders.find((o) => o.id === pendingBomOrderId);
+  if (!order) return;
+  const inv = appState.branchInventory[order.branchId] || [];
+  let hitCritical = false;
+
+  document.querySelectorAll('[data-bom-mat]').forEach((inp) => {
+    const used = Math.max(0, Number(inp.value) || 0);
+    const mat = inv.find((i) => i.id === inp.dataset.bomMat);
+    if (mat && used > 0) {
+      mat.qty = Math.max(0, +(Number(mat.qty) - used).toFixed(2));
+      if (mat.qty <= mat.safety) hitCritical = true;
+    }
+  });
+
+  order.bomUpdated = true;
+  $('bomModal').classList.add('hidden');
+  await persistAndRender();
+  showToast(hitCritical
+    ? `Stok BOM dipotong! Peringatan: ada bahan menyentuh Safety Stock di ${branchName(order.branchId)}.`
+    : `Stok BOM untuk ${order.id} berhasil dipotong manual.`);
+}
+
+async function createPoForItem(branchId, mat) {
+  const need = Math.max(10, Math.ceil(Number(mat.safety) * 2 - Number(mat.qty)));
+  const noPo = `PO-${Date.now().toString().slice(-6)}`;
+  appState.purchaseOrders.unshift({
+    noPo,
+    branchId,
+    itemId: mat.id,
+    itemName: mat.name,
+    qty: need,
+    unit: mat.unit,
+    supplier: mat.supplier,
+    status: 'Menunggu Penerimaan',
+    createdAt: new Date().toISOString()
+  });
+  await persistAndRender();
+  showToast(`${noPo} dibuat ke ${mat.supplier} (${need} ${mat.unit}).`);
+}
+
+function openReceiptModal(noPo) {
+  const po = appState.purchaseOrders.find((p) => p.noPo === noPo);
+  if (!po) return;
+  if (appState.goodsReceipts.some((r) => r.noPo === noPo)) {
+    showToast(`PO ${noPo} sudah pernah diterima (relasi 1:1).`);
+    return;
+  }
+  pendingReceiptPoNo = noPo;
+  $('receiptPoInfo').textContent = `${po.noPo} — ${po.itemName} (${po.qty} ${po.unit}) dari ${po.supplier}`;
+  $('receiptQtyInput').value = po.qty;
+  $('receiptQcSelect').value = 'Sangat Segar';
+  $('receiptModal').classList.remove('hidden');
+}
+
+async function handleReceiptSubmit(e) {
+  e.preventDefault();
+  const po = appState.purchaseOrders.find((p) => p.noPo === pendingReceiptPoNo);
+  if (!po || appState.goodsReceipts.some((r) => r.noPo === po.noPo)) return;
+
+  const qtyRec = Math.max(0, Number($('receiptQtyInput').value) || 0);
+  const qc = $('receiptQcSelect').value;
+  const noTerima = `GRN-${Date.now().toString().slice(-6)}`;
+
+  appState.goodsReceipts.unshift({
+    noTerima,
+    noPo: po.noPo,
+    branchId: po.branchId,
+    qty: qtyRec,
+    qc,
+    createdAt: new Date().toISOString()
+  });
+  po.status = qc === 'Rusak / Reject' ? 'Diterima - Rusak (Retur)' : 'Diterima';
+
+  const inv = appState.branchInventory[po.branchId] || [];
+  const mat = inv.find((m) => m.id === po.itemId);
+  if (mat) {
+    mat.qc = qc;
+    if (qc !== 'Rusak / Reject') {
+      mat.qty = +(Number(mat.qty) + qtyRec).toFixed(2);
+    }
+  }
+
+  $('receiptModal').classList.add('hidden');
+  await persistAndRender();
+
+  if (qc === 'Rusak / Reject') {
+    openReturModal({
+      branchId: po.branchId,
+      itemId: po.itemId,
+      itemName: po.itemName,
+      unit: po.unit,
+      supplier: po.supplier,
+      qty: qtyRec || po.qty,
+      refNo: noTerima,
+      reason: 'Mutu PO dinilai Rusak / Reject saat penerimaan gudang'
+    });
+  } else {
+    showToast(`Penerimaan ${noTerima} tersimpan & stok ${po.itemName} bertambah.`);
+  }
+}
+
+function openReturModal(draft) {
+  pendingReturDraft = draft;
+  $('returSubtitle').textContent = `${branchName(draft.branchId)} — ${draft.itemName} (Ref: ${draft.refNo})`;
+  $('returSupplierInput').value = draft.supplier;
+  $('returQtyInput').value = draft.qty;
+  $('returReasonInput').value = draft.reason;
+  $('returModal').classList.remove('hidden');
+}
+
+async function handleReturSubmit(e) {
+  e.preventDefault();
+  if (!pendingReturDraft) return;
+  if (appState.supplierReturns.some((r) => r.refNo === pendingReturDraft.refNo)) {
+    $('returModal').classList.add('hidden');
+    showToast('Dokumen retur untuk referensi ini sudah tercatat (1:1).');
+    return;
+  }
+
+  const noRetur = `RET-${Date.now().toString().slice(-6)}`;
+  appState.supplierReturns.unshift({
+    noRetur,
+    refNo: pendingReturDraft.refNo,
+    branchId: pendingReturDraft.branchId,
+    itemName: pendingReturDraft.itemName,
+    unit: pendingReturDraft.unit,
+    supplier: $('returSupplierInput').value.trim(),
+    qty: Number($('returQtyInput').value) || 0,
+    reason: $('returReasonInput').value.trim(),
+    status: 'Menunggu Penggantian Supplier',
+    createdAt: new Date().toISOString()
+  });
+
+  $('returModal').classList.add('hidden');
+  activeAdminTab = 'po';
+  await persistAndRender();
+  showToast(`Form Retur ${noRetur} tersimpan & dialihkan ke daftar Retur Supplier.`);
+}
+
+// ==================== EVENT BINDINGS ====================
+function bindEvents() {
+  document.querySelectorAll('[data-role-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => requestRoleSwitch(btn.dataset.roleTab));
+  });
+  $('lockRoleBtn').addEventListener('click', lockAccess);
+
+  // Promo Gate
+  document.querySelectorAll('[data-sample-code]').forEach((btn) => {
+    btn.addEventListener('click', () => { $('promoInput').value = btn.dataset.sampleCode; });
+  });
+  $('promoForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = $('promoInput').value.trim().toUpperCase();
+    if (!val) return;
+    activePromoCode = val;
+    const camp = findCampaign(val);
+    if (camp && camp.active) showToast(`Kode ${val} aktif! Diskon ${camp.discountPct}% diterapkan.`);
+    else if (camp && !camp.active) showToast(`Kampanye ${val} sudah nonaktif (diskon 0%).`);
+    else showToast(`Kode promo bebas ${val} tercatat (diskon 0%).`);
+    renderCustomer();
+  });
+  $('changePromoBtn').addEventListener('click', () => {
+    $('promoInput').value = activePromoCode;
+    $('promoModal').classList.remove('hidden');
+  });
+  $('customerBranchSelect').addEventListener('change', (e) => {
+    selectedCustomerBranch = e.target.value;
+    renderCustomer();
+  });
+
+  // Cart delegation
+  $('productGrid').addEventListener('click', (e) => {
+    const addId = e.target.closest('[data-add-cart]')?.dataset.addCart;
+    const incId = e.target.closest('[data-inc-cart]')?.dataset.incCart;
+    const decId = e.target.closest('[data-dec-cart]')?.dataset.decCart;
+    const pid = Number(addId || incId || decId);
+    if (!pid) return;
+    const prod = appState.products.find((p) => p.id === pid);
+    const existing = cart.find((c) => c.productId === pid);
+    if (addId || incId) {
+      if (existing) existing.qty += 1;
+      else cart.push({ productId: prod.id, name: prod.name, price: prod.price, qty: 1 });
+    } else if (decId && existing) {
+      existing.qty -= 1;
+      if (existing.qty <= 0) cart = cart.filter((c) => c.productId !== pid);
+    }
+    renderCustomer();
+  });
+
+  $('cartList').addEventListener('click', (e) => {
+    const rmId = Number(e.target.closest('[data-rm-cart]')?.dataset.rmCart);
+    if (!rmId) return;
+    cart = cart.filter((c) => c.productId !== rmId);
+    renderCustomer();
+  });
+
+  // Checkout QRIS
+  $('checkoutQrisBtn').addEventListener('click', () => {
+    const name = $('custNameInput').value.trim();
+    const wa = $('custWaInput').value.trim();
+    if (!name || !wa) {
+      showToast('Mohon isi Nama dan No. WhatsApp pemesan.');
+      return;
+    }
+    const discPct = getActiveDiscountPct();
+    const total = cart.reduce((s, c) => s + Math.round(c.price * (1 - discPct / 100)) * c.qty, 0);
+    $('qrisBranchInfo').textContent = `${branchName(selectedCustomerBranch)} — Pemesan: ${name}`;
+    $('qrisAmountText').textContent = fmtRp(total);
+    $('qrisModal').classList.remove('hidden');
+  });
+
+  $('cancelQrisBtn').addEventListener('click', () => $('qrisModal').classList.add('hidden'));
+  $('confirmQrisBtn').addEventListener('click', async () => {
+    const discPct = getActiveDiscountPct();
+    const subtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
+    const total = cart.reduce((s, c) => s + Math.round(c.price * (1 - discPct / 100)) * c.qty, 0);
+    const camp = findCampaign(activePromoCode);
+    const orderId = `ORD-${Date.now().toString().slice(-5)}`;
+
+    const newOrder = {
+      id: orderId,
+      createdAt: new Date().toISOString(),
+      branchId: selectedCustomerBranch,
+      customerName: $('custNameInput').value.trim(),
+      whatsapp: $('custWaInput').value.trim(),
+      promoCode: activePromoCode,
+      campaignId: camp ? camp.id : null,
+      items: cart.map((c) => ({ ...c })),
+      subtotal,
+      discountPct: discPct,
+      total,
+      paymentMethod: 'QRIS Otomatis (Simulasi)',
+      paymentStatus: 'Lunas',
+      bomUpdated: false,
+      rating: null,
+      review: ''
+    };
+    appState.orders.unshift(newOrder);
+    cart = [];
+    $('qrisModal').classList.add('hidden');
+    await persistAndRender();
+
+    pendingOrderForRating = orderId;
+    selectedRatingStars = 5;
+    updateStarButtons();
+    $('ratingOrderTitle').textContent = `Pesanan ${orderId} Lunas via QRIS!`;
+    $('ratingReviewInput').value = '';
+    $('ratingModal').classList.remove('hidden');
+  });
+
+  // Rating modal
+  $('starPicker').addEventListener('click', (e) => {
+    const star = Number(e.target.closest('[data-star]')?.dataset.star);
+    if (!star) return;
+    selectedRatingStars = star;
+    updateStarButtons();
+  });
+  $('submitRatingBtn').addEventListener('click', async () => {
+    const o = appState.orders.find((x) => x.id === pendingOrderForRating);
+    if (o) {
+      o.rating = selectedRatingStars;
+      o.review = $('ratingReviewInput').value.trim();
+    }
+    $('ratingModal').classList.add('hidden');
+    await persistAndRender();
+    showToast('Terima kasih! Ulasan dan pesanan telah masuk ke Admin Cabang & Owner.');
+  });
+
+  // PIN modal
+  $('pinForm').addEventListener('submit', handlePinSubmit);
+  $('cancelPinBtn').addEventListener('click', () => $('pinModal').classList.add('hidden'));
+
+  // Admin panel
+  document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeAdminTab = btn.dataset.adminTab;
+      renderAdmin();
+    });
+  });
+  $('adminBranchSelect').addEventListener('change', () => renderAdmin());
+  $('adminOrdersList').addEventListener('click', (e) => {
+    const id = e.target.closest('[data-open-bom]')?.dataset.openBom;
+    if (id) openBomModal(id);
+  });
+  $('bomForm').addEventListener('submit', handleBomSubmit);
+  $('cancelBomBtn').addEventListener('click', () => $('bomModal').classList.add('hidden'));
+
+  $('adminStockBody').addEventListener('change', async (e) => {
+    const bId = unlocked.isOwner ? $('adminBranchSelect').value : unlocked.adminBranch;
+    const inv = appState.branchInventory[bId] || [];
+    const qtyId = e.target.dataset.stockQty;
+    const qcId = e.target.dataset.stockQc;
+    if (qtyId) {
+      const m = inv.find((x) => x.id === qtyId);
+      if (m) m.qty = Math.max(0, Number(e.target.value) || 0);
+      await persistAndRender();
+    } else if (qcId) {
+      const m = inv.find((x) => x.id === qcId);
+      if (m) {
+        m.qc = e.target.value;
+        await persistAndRender();
+        if (m.qc === 'Rusak / Reject') {
+          openReturModal({
+            branchId: bId,
+            itemId: m.id,
+            itemName: m.name,
+            unit: m.unit,
+            supplier: m.supplier,
+            qty: Math.max(1, Number(m.qty) || 1),
+            refNo: `QC-${m.id}-${Date.now().toString().slice(-5)}`,
+            reason: 'Teridentifikasi Rusak / Reject pada audit stok gudang'
+          });
+        }
+      }
+    }
+  });
+
+  $('adminStockBody').addEventListener('click', async (e) => {
+    const poId = e.target.closest('[data-create-po]')?.dataset.createPo;
+    if (!poId) return;
+    const bId = unlocked.isOwner ? $('adminBranchSelect').value : unlocked.adminBranch;
+    const m = (appState.branchInventory[bId] || []).find((x) => x.id === poId);
+    if (m) {
+      await createPoForItem(bId, m);
+      activeAdminTab = 'po';
+      renderAdmin();
+    }
+  });
+
+  $('autoPoCriticalBtn').addEventListener('click', async () => {
+    const bId = unlocked.isOwner ? $('adminBranchSelect').value : unlocked.adminBranch;
+    const crits = (appState.branchInventory[bId] || []).filter((x) => Number(x.qty) <= Number(x.safety));
+    if (crits.length === 0) {
+      showToast('Semua stok bahan baku di cabang ini di atas batas Safety Stock.');
+      return;
+    }
+    for (const m of crits) await createPoForItem(bId, m);
+    activeAdminTab = 'po';
+    renderAdmin();
+  });
+
+  $('adminPoList').addEventListener('click', (e) => {
+    const noPo = e.target.closest('[data-open-receipt]')?.dataset.openReceipt;
+    if (noPo) openReceiptModal(noPo);
+  });
+  $('receiptForm').addEventListener('submit', handleReceiptSubmit);
+  $('cancelReceiptBtn').addEventListener('click', () => $('receiptModal').classList.add('hidden'));
+  $('returForm').addEventListener('submit', handleReturSubmit);
+  $('cancelReturBtn').addEventListener('click', () => $('returModal').classList.add('hidden'));
+
+  // Owner panel
+  $('addCampaignForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = $('newPromoCode').value.trim().toUpperCase();
+    if (!code || findCampaign(code)) {
+      showToast('Kode promo kosong atau sudah terdaftar (harus unik).');
+      return;
+    }
+    appState.campaigns.push({
+      id: Date.now(),
+      code,
+      platform: $('newPromoPlatform').value.trim(),
+      discountPct: Math.min(90, Math.max(0, Number($('newPromoDiscount').value) || 0)),
+      adSpend: Math.max(0, Number($('newPromoSpend').value) || 0),
+      active: true
+    });
+    e.target.reset();
+    await persistAndRender();
+    showToast(`Kampanye promo ${code} ditambahkan.`);
+  });
+
+  $('ownerSmmBody').addEventListener('click', async (e) => {
+    const cid = Number(e.target.closest('[data-toggle-camp]')?.dataset.toggleCamp);
+    if (!cid) return;
+    const camp = appState.campaigns.find((c) => c.id === cid);
+    if (camp) {
+      camp.active = !camp.active;
+      await persistAndRender();
+    }
+  });
+
+  $('resetDemoBtn').addEventListener('click', async () => {
+    appState = await resetState();
+    cart = [];
+    renderAll();
+    showToast('Data demo dikembalikan ke kondisi awal.');
+  });
+
+  // Cloud DB Modal
+  $('openCloudModalBtn').addEventListener('click', () => {
+    const cfg = getCloudConfig();
+    $('cloudUrlInput').value = cfg.url;
+    $('cloudKeyInput').value = cfg.anonKey;
+    $('cloudModal').classList.remove('hidden');
+  });
+  $('closeCloudBtn').addEventListener('click', () => $('cloudModal').classList.add('hidden'));
+  $('clearCloudBtn').addEventListener('click', async () => {
+    saveCloudConfig('', '');
+    const loaded = await loadState();
+    appState = loaded.state;
+    updateSyncBadge(loaded.mode, loaded.syncError);
+    $('cloudModal').classList.add('hidden');
+    renderAll();
+    showToast('Beralih ke mode penyimpanan lokal.');
+  });
+  $('cloudForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    saveCloudConfig($('cloudUrlInput').value, $('cloudKeyInput').value);
+    const loaded = await loadState();
+    appState = loaded.state;
+    updateSyncBadge(loaded.mode, loaded.syncError);
+    $('cloudModal').classList.add('hidden');
+    renderAll();
+    showToast(loaded.mode === 'cloud'
+      ? 'Terhubung ke Supabase Cloud! Data sekarang sinkron lintas perangkat.'
+      : `Gagal terhubung ke cloud (${loaded.syncError || 'periksa URL/Key'}).`);
+  });
+}
+
+function updateStarButtons() {
+  document.querySelectorAll('[data-star]').forEach((b) => {
+    b.classList.toggle('lit', Number(b.dataset.star) <= selectedRatingStars);
+  });
+}
+
+initApp();
