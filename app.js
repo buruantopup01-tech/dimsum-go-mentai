@@ -283,7 +283,7 @@ function renderCustomer() {
   }).join('');
 
   if (cart.length === 0) {
-    $('cartList').innerHTML = `<div style="text-align:center; padding:18px; color:var(--muted); border:1px dashed var(--border); border-radius:10px; font-size:0.85rem;">Keranjang masih kosong. Pilih menu dimsum di samping.</div>`;
+    $('cartList').innerHTML = `<div class="empty-cart-box">Keranjang masih kosong. Pilih menu dimsum di samping.</div>`;
   } else {
     $('cartList').innerHTML = cart.map((item) => {
       const unitFinal = Math.round(item.price * (1 - discPct / 100));

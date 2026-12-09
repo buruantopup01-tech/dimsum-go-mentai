@@ -4,8 +4,8 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#121110",
-  "theme_color": "#121110",
+  "background_color": "#ebe6df",
+  "theme_color": "#ebe6df",
   "description": "Pemesanan online Dimsum Go Mentai cabang Kuta dan Denpasar dengan kode promo media sosial.",
   "icons": [
     {

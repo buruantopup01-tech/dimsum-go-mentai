@@ -4,18 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#121110" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#ebe6df" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Admin Dimsum Mentai" />
   <title>Admin Dimsum Mentai</title>
   <link rel="manifest" href="../manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="../img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="../img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="../img/icon-192.png" />
-  <link rel="stylesheet" href="../styles.css?v=11" />
+  <link rel="stylesheet" href="../styles.css?v=12" />
 </head>
 <body data-entry="staff">
   <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
@@ -155,11 +155,11 @@
           <form id="addCampaignForm" class="campaign-form">
             <div>
               <label class="sr-only" for="newPromoCode">Kode promo baru</label>
-              <input id="newPromoCode" type="text" maxlength="40" autocapitalize="characters" placeholder="Kode (mis. IG-NEW10)" required />
+              <input id="newPromoCode" type="text" maxlength="40" autocapitalize="characters" placeholder="Kode Promo" required />
             </div>
             <div>
               <label class="sr-only" for="newPromoPlatform">Platform promosi</label>
-              <input id="newPromoPlatform" type="text" maxlength="40" placeholder="Platform (IG/TikTok)" required />
+              <input id="newPromoPlatform" type="text" maxlength="40" placeholder="IG / TikTok" required />
             </div>
             <div>
               <label class="sr-only" for="newPromoDiscount">Diskon persen</label>
@@ -167,7 +167,7 @@
             </div>
             <div>
               <label class="sr-only" for="newPromoSpend">Biaya iklan rupiah</label>
-              <input id="newPromoSpend" type="number" inputmode="numeric" min="0" placeholder="Biaya Iklan Rp" required />
+              <input id="newPromoSpend" type="number" inputmode="numeric" min="0" placeholder="Biaya Rp" required />
             </div>
             <button type="submit" class="btn btn-emerald btn-sm">+ Tambah Promo</button>
           </form>
@@ -331,6 +331,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="../config.js"></script>
-  <script type="module" src="../app.js?v=11"></script>
+  <script type="module" src="../app.js?v=12"></script>
 </body>
 </html>
