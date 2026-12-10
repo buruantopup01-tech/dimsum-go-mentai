@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="../img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="../img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="../img/icon-192.png" />
-  <link rel="stylesheet" href="../styles.css?v=13" />
+  <link rel="stylesheet" href="../styles.css?v=14" />
 </head>
 <body data-entry="staff">
   <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
@@ -207,15 +207,23 @@
         <img src="../img/icon-192.png" alt="Dimsum Go! Mentai" width="52" height="52" class="modal-logo" />
         <h2 id="pinModalTitle" style="margin: 0 0 4px;">Login Admin Dimsum Go! Mentai</h2>
         <p style="margin: 0; font-size: 0.84rem; color: var(--muted);">
-          Akses manajemen 10 outlet Bali (Area Badung, Denpasar &amp; Gianyar) dan Owner.
+          Akses manajemen 10 outlet Bali dan Owner.
         </p>
       </div>
       <form id="pinForm" class="form-stack">
         <div>
           <label class="field-label" for="pinAccountSelect">Pilih Akun Akses</label>
           <select id="pinAccountSelect">
-            <option value="kuta">Admin Outlet Area Badung / Kuta Utara</option>
-            <option value="denpasar">Admin Outlet Area Denpasar &amp; Gianyar</option>
+            <option value="sumatera">Admin Outlet Jl Sumatera</option>
+            <option value="batukaru">Admin Outlet Jl Gn Batukaru</option>
+            <option value="tukad-barito">Admin Outlet Jl Tukad Barito</option>
+            <option value="padang-luwih">Admin Outlet Jl Raya Padang Luwih</option>
+            <option value="living-world">Admin Outlet Living World</option>
+            <option value="pemogan">Admin Outlet Jl Raya Pemogan</option>
+            <option value="akasia">Admin Outlet Jl Akasia</option>
+            <option value="ayani">Admin Outlet Jl Ayani</option>
+            <option value="batubulan">Admin Outlet Batubulan</option>
+            <option value="icon-mall">Admin Outlet Icon Mall</option>
             <option value="owner">Owner Dimsum Go! Mentai (10 Outlet)</option>
           </select>
         </div>
@@ -225,7 +233,7 @@
         </div>
         <div id="pinErrorText" class="hidden error-text" role="alert" aria-live="assertive"></div>
         <div class="pin-hint">
-          PIN Demo Kuliah: Badung/Kuta <code>1111</code> | Denpasar/Gianyar <code>2222</code> | Owner <code>9999</code>
+          PIN Demo Kuliah: Jl Sumatera <code>1001</code> · Jl Gn Batukaru <code>1002</code> · Jl Tukad Barito <code>1003</code> · Jl Raya Padang Luwih <code>1004</code> · Living World <code>1005</code> · Jl Raya Pemogan <code>1006</code> · Jl Akasia <code>1007</code> · Jl Ayani <code>1008</code> · Batubulan <code>1009</code> · Icon Mall <code>1010</code> · Owner <code>9999</code>
         </div>
         <div class="modal-actions">
           <button type="submit" class="btn btn-sky" style="flex: 1;">Masuk</button>
@@ -331,6 +339,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="../config.js"></script>
-  <script type="module" src="../app.js?v=13"></script>
+  <script type="module" src="../app.js?v=14"></script>
 </body>
 </html>

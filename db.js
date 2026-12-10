@@ -1,20 +1,20 @@
 // Data Store Adapter: localStorage default + Supabase REST cloud sync opsional.
 // shortcut: single JSONB row sync in dimsum_app_state avoids multi-table client transaction boilerplate; migrate to per-table PostgREST endpoints + Auth RLS before multi-kasir concurrency scale.
 
-const STORAGE_KEY = 'dimsum_go_mentai_state_v4';
+const STORAGE_KEY = 'dimsum_go_mentai_state_v5';
 const CLOUD_CFG_KEY = 'dimsum_go_mentai_cloud_cfg_v1';
 
 const OUTLETS = [
-  { id: 'sumatera', name: 'Jl. Sumatera', area: 'Denpasar Barat' },
-  { id: 'batukaru', name: 'Jl. Gn. Batukaru', area: 'Denpasar Barat' },
-  { id: 'tukad-barito', name: 'Jl. Tukad Barito', area: 'Renon, Denpasar Selatan' },
-  { id: 'padang-luwih', name: 'Jl. Raya Padang Luwih', area: 'Dalung, Kuta Utara' },
-  { id: 'living-world', name: 'Living World Denpasar', area: 'Gatot Subroto Timur, Denpasar' },
-  { id: 'pemogan', name: 'Jl. Raya Pemogan', area: 'Denpasar Selatan' },
-  { id: 'akasia', name: 'Jl. Akasia', area: 'Denpasar Timur' },
-  { id: 'ayani', name: 'Jl. A. Yani', area: 'Denpasar Utara' },
-  { id: 'batubulan', name: 'Batubulan', area: 'Sukawati, Gianyar' },
-  { id: 'icon-mall', name: 'Icon Mall Sanur', area: 'Sanur, Denpasar Selatan' }
+  { id: 'sumatera', name: 'Jl Sumatera', area: 'Bali' },
+  { id: 'batukaru', name: 'Jl Gn Batukaru', area: 'Bali' },
+  { id: 'tukad-barito', name: 'Jl Tukad Barito', area: 'Bali' },
+  { id: 'padang-luwih', name: 'Jl Raya Padang Luwih', area: 'Bali' },
+  { id: 'living-world', name: 'Living World', area: 'Bali' },
+  { id: 'pemogan', name: 'Jl Raya Pemogan', area: 'Bali' },
+  { id: 'akasia', name: 'Jl Akasia', area: 'Bali' },
+  { id: 'ayani', name: 'Jl Ayani', area: 'Bali' },
+  { id: 'batubulan', name: 'Batubulan', area: 'Bali' },
+  { id: 'icon-mall', name: 'Icon Mall', area: 'Bali' }
 ];
 
 const CATEGORIES = [

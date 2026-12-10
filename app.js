@@ -137,7 +137,7 @@ async function initApp() {
 }
 
 function populateBranchSelects() {
-  const opts = appState.branches.map((b) => `<option value="${esc(b.id)}">${esc(b.name)} (${esc(b.area)})</option>`).join('');
+  const opts = appState.branches.map((b) => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
   if ($('customerBranchSelect')) {
     $('customerBranchSelect').innerHTML = opts;
     $('customerBranchSelect').value = selectedCustomerBranch;
@@ -170,7 +170,7 @@ function requestRoleSwitch(targetRole) {
   $('pinErrorText').classList.add('hidden');
   $('pinCodeInput').value = '';
   $('pinModalTitle').textContent = targetRole === 'owner' ? 'Login Owner Dimsum Mentai' : 'Login Admin Cabang';
-  $('pinAccountSelect').value = targetRole === 'owner' ? 'owner' : 'kuta';
+  $('pinAccountSelect').value = targetRole === 'owner' ? 'owner' : (appState.branches[0]?.id || 'sumatera');
   $('pinModal').dataset.targetRole = targetRole;
   openModal('pinModal', '#pinCodeInput');
 }
@@ -181,7 +181,7 @@ function handlePinSubmit(e) {
   const pin = $('pinCodeInput').value.trim();
   const cfg = window.DIMSUM_CONFIG || {};
   // shortcut: client-side academic demo PINs (no server auth on GitHub Pages); replace with Supabase Auth before real multi-outlet production.
-  const pins = cfg.ADMIN_PINS || { kuta: '1111', denpasar: '2222', owner: '9999' };
+  const pins = cfg.ADMIN_PINS || { sumatera: '1001', owner: '9999' };
   const scopes = cfg.ADMIN_SCOPES || {};
 
   if (pin !== pins[account]) {
@@ -191,8 +191,8 @@ function handlePinSubmit(e) {
     return;
   }
 
-  const firstBranch = appState.branches[0]?.id || '';
-  const scopeDefault = scopes[account]?.defaultBranch;
+  const firstBranch = appState.branches[0]?.id || 'sumatera';
+  const scopeDefault = scopes[account]?.defaultBranch || account;
   const defaultBranch = appState.branches.some((b) => b.id === scopeDefault) ? scopeDefault : firstBranch;
 
   if (account === 'owner') {
@@ -202,7 +202,7 @@ function handlePinSubmit(e) {
     currentRole = $('pinModal').dataset.targetRole === 'admin' ? 'admin' : 'owner';
   } else {
     unlocked.isOwner = false;
-    unlocked.adminBranch = defaultBranch;
+    unlocked.adminBranch = appState.branches.some((b) => b.id === account) ? account : defaultBranch;
     currentRole = 'admin';
   }
   if ($('adminBranchSelect') && unlocked.adminBranch) {
@@ -435,13 +435,13 @@ function renderCustomerHistory() {
 
 // -------------------- ADMIN CABANG RENDER --------------------
 function renderAdmin() {
-  const firstBranch = appState.branches[0]?.id || '';
-  const selected = $('adminBranchSelect').value;
+  const firstBranch = appState.branches[0]?.id || 'sumatera';
+  const selected = unlocked.isOwner ? $('adminBranchSelect').value : unlocked.adminBranch;
   const bId = appState.branches.some((b) => b.id === selected)
     ? selected
     : (appState.branches.some((b) => b.id === unlocked.adminBranch) ? unlocked.adminBranch : firstBranch);
   unlocked.adminBranch = bId;
-  $('adminBranchSwitchWrap').classList.remove('hidden');
+  $('adminBranchSwitchWrap').classList.toggle('hidden', !unlocked.isOwner);
   $('adminBranchSelect').value = bId;
   $('adminBranchTitle').textContent = `Operasional ${branchName(bId)}`;
 
@@ -1274,7 +1274,14 @@ function bindStaffEvents() {
       renderAdmin();
     });
   });
+  const getActiveAdminBranch = () => (
+    unlocked.isOwner
+      ? ($('adminBranchSelect').value || unlocked.adminBranch || appState.branches[0]?.id)
+      : unlocked.adminBranch
+  );
+
   $('adminBranchSelect').addEventListener('change', () => {
+    if (!unlocked.isOwner) return;
     unlocked.adminBranch = $('adminBranchSelect').value;
     renderAdmin();
   });
@@ -1286,7 +1293,7 @@ function bindStaffEvents() {
   $('cancelBomBtn').addEventListener('click', () => closeModal('bomModal'));
 
   $('adminStockBody').addEventListener('change', async (e) => {
-    const bId = $('adminBranchSelect').value || unlocked.adminBranch || appState.branches[0]?.id;
+    const bId = getActiveAdminBranch();
     const inv = appState.branchInventory[bId] || [];
     const qtyId = e.target.dataset.stockQty;
     const qcId = e.target.dataset.stockQc;
@@ -1318,7 +1325,7 @@ function bindStaffEvents() {
   $('adminStockBody').addEventListener('click', async (e) => {
     const poId = e.target.closest('[data-create-po]')?.dataset.createPo;
     if (!poId) return;
-    const bId = $('adminBranchSelect').value || unlocked.adminBranch || appState.branches[0]?.id;
+    const bId = getActiveAdminBranch();
     const m = (appState.branchInventory[bId] || []).find((x) => x.id === poId);
     if (m) {
       await createPoForItem(bId, m);
@@ -1328,7 +1335,7 @@ function bindStaffEvents() {
   });
 
   $('autoPoCriticalBtn').addEventListener('click', async () => {
-    const bId = $('adminBranchSelect').value || unlocked.adminBranch || appState.branches[0]?.id;
+    const bId = getActiveAdminBranch();
     const crits = (appState.branchInventory[bId] || []).filter((x) => Number(x.qty) <= Number(x.safety));
     if (crits.length === 0) {
       showToast('Semua stok bahan baku di cabang ini di atas batas Safety Stock.');
