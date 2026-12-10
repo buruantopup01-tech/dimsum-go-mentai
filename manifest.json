@@ -1,12 +1,12 @@
 {
-  "name": "Dimsum Go Mentai",
-  "short_name": "Dimsum Go",
+  "name": "Dimsum Go! Mentai",
+  "short_name": "Dimsum Go!",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ebe6df",
-  "theme_color": "#ebe6df",
-  "description": "Pemesanan online Dimsum Go Mentai cabang Kuta dan Denpasar dengan kode promo media sosial.",
+  "background_color": "#F6EFE2",
+  "theme_color": "#6E1619",
+  "description": "Pemesanan online Dimsum Go! Mentai — 10 Outlet Bali (Denpasar, Kuta Utara, Sanur, Gianyar) dengan kode promo media sosial.",
   "icons": [
     {
       "src": "./img/icon-192.png",

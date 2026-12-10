@@ -6,7 +6,9 @@ let currentRole = ENTRY === 'staff' ? 'locked' : 'customer';
 let unlocked = { adminBranch: null, isOwner: false };
 let activeAdminTab = 'orders';
 let activePromoCode = '';
-let selectedCustomerBranch = 'kuta';
+let activeCategory = 'all';
+let selectedCustomerBranch = '';
+const selectedVariants = {};
 let pickupState = { mode: 'now', label: 'Diambil Sekarang' };
 let cart = [];
 let pendingOrderForRating = null;
@@ -96,6 +98,20 @@ function branchName(branchId) {
   return b ? b.name : branchId;
 }
 
+function getCartKey(productId, variant = '') {
+  return variant ? `${productId}::${variant}` : String(productId);
+}
+
+function ensureValidBranches() {
+  const firstId = appState.branches[0]?.id || '';
+  if (!appState.branches.some((b) => b.id === selectedCustomerBranch)) {
+    selectedCustomerBranch = firstId;
+  }
+  if (unlocked.adminBranch && !appState.branches.some((b) => b.id === unlocked.adminBranch)) {
+    unlocked.adminBranch = firstId;
+  }
+}
+
 // ==================== INITIALIZATION ====================
 async function initApp() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -112,6 +128,7 @@ async function initApp() {
 
   const loaded = await loadState();
   appState = loaded.state;
+  ensureValidBranches();
   updateSyncBadge(loaded.mode, loaded.syncError);
 
   bindEvents();
@@ -127,6 +144,7 @@ function populateBranchSelects() {
   }
   if ($('adminBranchSelect')) {
     $('adminBranchSelect').innerHTML = opts;
+    $('adminBranchSelect').value = unlocked.adminBranch || appState.branches[0]?.id || '';
   }
 }
 
@@ -161,8 +179,10 @@ function handlePinSubmit(e) {
   e.preventDefault();
   const account = $('pinAccountSelect').value;
   const pin = $('pinCodeInput').value.trim();
+  const cfg = window.DIMSUM_CONFIG || {};
   // shortcut: client-side academic demo PINs (no server auth on GitHub Pages); replace with Supabase Auth before real multi-outlet production.
-  const pins = (window.DIMSUM_CONFIG && window.DIMSUM_CONFIG.ADMIN_PINS) || { kuta: '1111', denpasar: '2222', owner: '9999' };
+  const pins = cfg.ADMIN_PINS || { kuta: '1111', denpasar: '2222', owner: '9999' };
+  const scopes = cfg.ADMIN_SCOPES || {};
 
   if (pin !== pins[account]) {
     $('pinErrorText').textContent = 'PIN salah. Periksa kembali PIN akun yang dipilih.';
@@ -171,18 +191,28 @@ function handlePinSubmit(e) {
     return;
   }
 
+  const firstBranch = appState.branches[0]?.id || '';
+  const scopeDefault = scopes[account]?.defaultBranch;
+  const defaultBranch = appState.branches.some((b) => b.id === scopeDefault) ? scopeDefault : firstBranch;
+
   if (account === 'owner') {
     unlocked.isOwner = true;
-    unlocked.adminBranch = $('adminBranchSelect').value || 'kuta';
+    const selVal = $('adminBranchSelect')?.value;
+    unlocked.adminBranch = appState.branches.some((b) => b.id === selVal) ? selVal : defaultBranch;
     currentRole = $('pinModal').dataset.targetRole === 'admin' ? 'admin' : 'owner';
   } else {
     unlocked.isOwner = false;
-    unlocked.adminBranch = account;
+    unlocked.adminBranch = defaultBranch;
     currentRole = 'admin';
+  }
+  if ($('adminBranchSelect') && unlocked.adminBranch) {
+    $('adminBranchSelect').value = unlocked.adminBranch;
   }
 
   closeModal('pinModal');
-  showToast(account === 'owner' ? 'Akses Owner dibuka.' : `Akses ${branchName(account)} dibuka.`);
+  showToast(account === 'owner'
+    ? 'Akses Owner dibuka.'
+    : `Akses ${scopes[account]?.label || branchName(unlocked.adminBranch)} dibuka.`);
   renderAll();
 }
 
@@ -221,6 +251,60 @@ function renderAll() {
 }
 
 // -------------------- CUSTOMER RENDER --------------------
+function renderProductCard(p, idx, discPct, avgAll, pb1Note) {
+  const finalPrice = Math.round(p.price * (1 - discPct / 100));
+  const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
+  const activeVariant = hasVariants ? (selectedVariants[p.id] || p.variants[0]) : '';
+  const cartKey = getCartKey(p.id, activeVariant);
+  const inCart = cart.find((c) => getCartKey(c.productId, c.variant) === cartKey);
+  const qty = inCart ? inCart.qty : 0;
+  const imgSrc = p.image || `./img/menu-${p.id}.webp`;
+  const isBirthday = p.category === 'birthday';
+  const ariaLabelName = activeVariant ? `${p.name} (${activeVariant})` : p.name;
+
+  return `
+    <article class="product-card${isBirthday ? ' is-birthday' : ''}">
+      <div>
+        <img class="product-img" src="${esc(imgSrc)}" alt="${esc(p.name)}" width="640" height="400" ${idx > 1 ? 'loading="lazy"' : ''} decoding="async" onerror="this.style.display='none'" />
+        <div class="product-head">
+          <h3>${esc(p.name)}</h3>
+          <span class="badge badge-amber">${esc(p.tag)}</span>
+        </div>
+        <p class="product-desc">${esc(p.desc)}</p>
+        ${p.note ? `<p class="muted-note" style="margin:6px 0 0; font-size:0.78rem;"><strong>Info:</strong> ${esc(p.note)}</p>` : ''}
+        ${hasVariants ? `
+          <div class="product-variant-wrap">
+            <label class="sr-only" for="variant-${p.id}">Pilih topping ${esc(p.name)}</label>
+            <select id="variant-${p.id}" class="product-variant-select" data-variant-select="${p.id}">
+              ${p.variants.map((v) => `<option value="${esc(v)}" ${v === activeVariant ? 'selected' : ''}>Topping: ${esc(v)}</option>`).join('')}
+            </select>
+          </div>
+        ` : ''}
+      </div>
+      <div>
+        <div class="row-between" style="font-size:0.76rem; color:var(--muted); margin-bottom:8px;">
+          <span>Rating <span class="num" style="color:var(--text); font-weight:600;">${esc(avgAll)}</span></span>
+          <span class="pb1-note">${esc(pb1Note)}</span>
+        </div>
+        <div class="price-row">
+          <div>
+            ${discPct > 0 ? `<span class="price-strike">${fmtRp(p.price)}</span>` : ''}
+            <span class="price-final">${fmtRp(finalPrice)}</span>
+          </div>
+          ${qty === 0
+            ? `<button type="button" class="btn btn-accent btn-sm" data-add-cart="${esc(cartKey)}" aria-label="Tambah ${esc(ariaLabelName)}">+ Pesan</button>`
+            : `<div style="display:flex; align-items:center; gap:6px;">
+                 <button type="button" class="btn btn-ghost btn-icon" data-dec-cart="${esc(cartKey)}" aria-label="Kurangi ${esc(ariaLabelName)}">−</button>
+                 <strong class="num" style="min-width:20px; text-align:center;">${qty}</strong>
+                 <button type="button" class="btn btn-accent btn-icon" data-inc-cart="${esc(cartKey)}" aria-label="Tambah ${esc(ariaLabelName)}">+</button>
+               </div>`
+          }
+        </div>
+      </div>
+    </article>
+  `;
+}
+
 function renderCustomer() {
   const promoModalOpen = !activePromoCode;
   $('promoModal').classList.toggle('hidden', !promoModalOpen);
@@ -243,50 +327,48 @@ function renderCustomer() {
 
   $('cartBranchLabel').textContent = branchName(selectedCustomerBranch);
 
+  document.querySelectorAll('#categoryTabs [data-cat]').forEach((btn) => {
+    const isActive = btn.dataset.cat === activeCategory;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+
   const ratedOrders = appState.orders.filter((o) => Number(o.rating) > 0);
   const avgAll = ratedOrders.length ? (ratedOrders.reduce((s, o) => s + Number(o.rating), 0) / ratedOrders.length).toFixed(1) : 'Baru';
+  const pb1Note = appState.brand?.pb1Note || '*Harga sudah termasuk PB1';
+  const categories = Array.isArray(appState.categories) && appState.categories.length
+    ? appState.categories
+    : [{ id: 'all', name: 'Menu Dimsum Go! Mentai', subtitle: '' }];
+  const visibleCats = activeCategory === 'all'
+    ? categories
+    : categories.filter((c) => c.id === activeCategory);
 
-  $('productGrid').innerHTML = appState.products.map((p, idx) => {
-    const finalPrice = Math.round(p.price * (1 - discPct / 100));
-    const inCart = cart.find((c) => c.productId === p.id);
-    const qty = inCart ? inCart.qty : 0;
-    const imgSrc = p.image || `./img/menu-${p.id}.webp`;
+  let imgIdx = 0;
+  const sectionsHtml = visibleCats.map((cat) => {
+    const items = cat.id === 'all'
+      ? appState.products
+      : appState.products.filter((p) => p.category === cat.id);
+    if (items.length === 0) return '';
     return `
-      <article class="product-card">
+      <div class="menu-section-header">
         <div>
-          <img class="product-img" src="${esc(imgSrc)}" alt="${esc(p.name)}" width="640" height="400" ${idx > 1 ? 'loading="lazy"' : ''} decoding="async" onerror="this.style.display='none'" />
-          <div class="product-head">
-            <h3>${esc(p.name)}</h3>
-            <span class="badge badge-amber">${esc(p.tag)}</span>
-          </div>
-          <p class="product-desc">${esc(p.desc)}</p>
+          <h3 class="menu-section-title">${esc(cat.name)}</h3>
+          ${cat.subtitle ? `<p class="menu-section-sub">${esc(cat.subtitle)}</p>` : ''}
         </div>
-        <div>
-          <div style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Rating Toko <span class="num" style="color:var(--text); font-weight:500;">${esc(avgAll)}</span></div>
-          <div class="price-row">
-            <div>
-              ${discPct > 0 ? `<span class="price-strike">${fmtRp(p.price)}</span>` : ''}
-              <span class="price-final">${fmtRp(finalPrice)}</span>
-            </div>
-            ${qty === 0
-              ? `<button type="button" class="btn btn-accent btn-sm" data-add-cart="${p.id}" aria-label="Tambah ${esc(p.name)}">+ Pesan</button>`
-              : `<div style="display:flex; align-items:center; gap:6px;">
-                   <button type="button" class="btn btn-ghost btn-icon" data-dec-cart="${p.id}" aria-label="Kurangi ${esc(p.name)}">−</button>
-                   <strong class="num" style="min-width:20px; text-align:center;">${qty}</strong>
-                   <button type="button" class="btn btn-accent btn-icon" data-inc-cart="${p.id}" aria-label="Tambah ${esc(p.name)}">+</button>
-                 </div>`
-            }
-          </div>
-        </div>
-      </article>
+        <span class="pb1-note">${esc(pb1Note)}</span>
+      </div>
+      ${items.map((p) => renderProductCard(p, imgIdx++, discPct, avgAll, pb1Note)).join('')}
     `;
   }).join('');
+
+  $('productGrid').innerHTML = sectionsHtml || `<p class="muted-note">Menu pada kategori ini belum tersedia.</p>`;
 
   if (cart.length === 0) {
     $('cartList').innerHTML = `<div class="empty-cart-box">Keranjang masih kosong. Pilih menu dimsum di samping.</div>`;
   } else {
     $('cartList').innerHTML = cart.map((item) => {
       const unitFinal = Math.round(item.price * (1 - discPct / 100));
+      const cKey = getCartKey(item.productId, item.variant);
       return `
         <div class="cart-item">
           <div>
@@ -295,7 +377,7 @@ function renderCustomer() {
           </div>
           <div class="cart-item-actions">
             <strong class="num" style="font-size:0.88rem;">${fmtRp(unitFinal * item.qty)}</strong>
-            <button type="button" class="btn btn-ghost btn-icon" data-rm-cart="${item.productId}" aria-label="Hapus ${esc(item.name)}"><span aria-hidden="true">✕</span></button>
+            <button type="button" class="btn btn-ghost btn-icon" data-rm-cart="${esc(cKey)}" aria-label="Hapus ${esc(item.name)}"><span aria-hidden="true">✕</span></button>
           </div>
         </div>
       `;
@@ -353,8 +435,13 @@ function renderCustomerHistory() {
 
 // -------------------- ADMIN CABANG RENDER --------------------
 function renderAdmin() {
-  const bId = unlocked.isOwner ? ($('adminBranchSelect').value || 'kuta') : (unlocked.adminBranch || 'kuta');
-  $('adminBranchSwitchWrap').classList.toggle('hidden', !unlocked.isOwner);
+  const firstBranch = appState.branches[0]?.id || '';
+  const selected = $('adminBranchSelect').value;
+  const bId = appState.branches.some((b) => b.id === selected)
+    ? selected
+    : (appState.branches.some((b) => b.id === unlocked.adminBranch) ? unlocked.adminBranch : firstBranch);
+  unlocked.adminBranch = bId;
+  $('adminBranchSwitchWrap').classList.remove('hidden');
   $('adminBranchSelect').value = bId;
   $('adminBranchTitle').textContent = `Operasional ${branchName(bId)}`;
 
@@ -521,8 +608,16 @@ function renderOwner() {
     : alerts.map((a) => `<div class="alert-box alert-${a.type}"><span>${a.msg}</span></div>`).join('');
 
   const totalRev = appState.orders.reduce((s, o) => s + Number(o.total), 0);
-  const kutaRev = appState.orders.filter((o) => o.branchId === 'kuta').reduce((s, o) => s + Number(o.total), 0);
-  const dpsRev = appState.orders.filter((o) => o.branchId === 'denpasar').reduce((s, o) => s + Number(o.total), 0);
+  const branchRevs = appState.branches
+    .map((b) => ({
+      name: b.name,
+      rev: appState.orders.filter((o) => o.branchId === b.id).reduce((s, o) => s + Number(o.total), 0)
+    }))
+    .filter((x) => x.rev > 0)
+    .sort((a, b) => b.rev - a.rev);
+  const revSummary = branchRevs.length
+    ? `${branchRevs.length}/${appState.branches.length} outlet bertransaksi · Teratas: ${branchRevs.slice(0, 2).map((x) => `${esc(x.name)} (${fmtRp(x.rev)})`).join(' | ')}`
+    : `Belum ada transaksi di ${appState.branches.length} outlet`;
 
   const rated = appState.orders.filter((o) => Number(o.rating) > 0);
   const avgRating = rated.length ? (rated.reduce((s, o) => s + Number(o.rating), 0) / rated.length).toFixed(1) : '-';
@@ -533,9 +628,9 @@ function renderOwner() {
 
   $('ownerKpiGrid').innerHTML = `
     <div class="card kpi-lead">
-      <div class="kpi-sub">Total Pendapatan (2 Cabang)</div>
+      <div class="kpi-sub">Total Pendapatan (${appState.branches.length} Outlet Bali)</div>
       <div class="kpi-val" style="color:var(--emerald-bright);">${fmtRp(totalRev)}</div>
-      <div class="kpi-sub num">Kuta: ${fmtRp(kutaRev)} | Denpasar: ${fmtRp(dpsRev)}</div>
+      <div class="kpi-sub num">${revSummary}</div>
     </div>
     <div class="card">
       <div class="kpi-sub">Pesanan &amp; Kepuasan</div>
@@ -637,7 +732,8 @@ function openBomModal(orderId) {
     'Fillet Dada Ayam Giling': +(totalPorsi * 0.05).toFixed(2),
     'Udang Kupas Segar': +(totalPorsi * 0.015).toFixed(2),
     'Keju Mozzarella Batang': +(totalPorsi * 0.02).toFixed(2),
-    'Kulit Pangsit Dimsum': +(totalPorsi * 0.1).toFixed(1)
+    'Kulit Pangsit Dimsum': +(totalPorsi * 0.1).toFixed(1),
+    'Saus Mentai & Chilli Oil': +(totalPorsi * 0.02).toFixed(2)
   };
 
   const inv = appState.branchInventory[order.branchId] || [];
@@ -984,29 +1080,65 @@ function bindCustomerEvents() {
     renderCustomer();
   });
 
+  $('categoryTabs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cat]');
+    if (!btn) return;
+    activeCategory = btn.dataset.cat || 'all';
+    renderCustomer();
+  });
+
+  $('jumpBirthdayBtn')?.addEventListener('click', () => {
+    activeCategory = $('jumpBirthdayBtn').dataset.jumpCat || 'birthday';
+    renderCustomer();
+    $('categoryTabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  $('productGrid').addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-variant-select]');
+    if (!sel) return;
+    const pid = Number(sel.dataset.variantSelect);
+    if (pid) {
+      selectedVariants[pid] = sel.value;
+      renderCustomer();
+    }
+  });
+
   $('productGrid').addEventListener('click', (e) => {
-    const addId = e.target.closest('[data-add-cart]')?.dataset.addCart;
-    const incId = e.target.closest('[data-inc-cart]')?.dataset.incCart;
-    const decId = e.target.closest('[data-dec-cart]')?.dataset.decCart;
-    const pid = Number(addId || incId || decId);
-    if (!pid) return;
+    const addKey = e.target.closest('[data-add-cart]')?.dataset.addCart;
+    const incKey = e.target.closest('[data-inc-cart]')?.dataset.incCart;
+    const decKey = e.target.closest('[data-dec-cart]')?.dataset.decCart;
+    const key = addKey || incKey || decKey;
+    if (!key) return;
+    const [pidStr, ...varParts] = key.split('::');
+    const pid = Number(pidStr);
+    const variant = varParts.join('::');
     const prod = appState.products.find((p) => p.id === pid);
     if (!prod) return;
-    const existing = cart.find((c) => c.productId === pid);
-    if (addId || incId) {
+    const existing = cart.find((c) => getCartKey(c.productId, c.variant) === key);
+    if (addKey || incKey) {
       if (existing) existing.qty += 1;
-      else cart.push({ productId: prod.id, name: prod.name, price: prod.price, qty: 1 });
-    } else if (decId && existing) {
+      else {
+        cart.push({
+          productId: prod.id,
+          ...(variant ? { variant } : {}),
+          name: variant ? `${prod.name} (${variant})` : prod.name,
+          price: prod.price,
+          qty: 1
+        });
+      }
+    } else if (decKey && existing) {
       existing.qty -= 1;
-      if (existing.qty <= 0) cart = cart.filter((c) => c.productId !== pid);
+      if (existing.qty <= 0) {
+        cart = cart.filter((c) => getCartKey(c.productId, c.variant) !== key);
+      }
     }
     renderCustomer();
   });
 
   $('cartList').addEventListener('click', (e) => {
-    const rmId = Number(e.target.closest('[data-rm-cart]')?.dataset.rmCart);
-    if (!rmId) return;
-    cart = cart.filter((c) => c.productId !== rmId);
+    const rmKey = e.target.closest('[data-rm-cart]')?.dataset.rmCart;
+    if (!rmKey) return;
+    cart = cart.filter((c) => getCartKey(c.productId, c.variant) !== rmKey);
     renderCustomer();
   });
 
@@ -1142,7 +1274,10 @@ function bindStaffEvents() {
       renderAdmin();
     });
   });
-  $('adminBranchSelect').addEventListener('change', () => renderAdmin());
+  $('adminBranchSelect').addEventListener('change', () => {
+    unlocked.adminBranch = $('adminBranchSelect').value;
+    renderAdmin();
+  });
   $('adminOrdersList').addEventListener('click', (e) => {
     const id = e.target.closest('[data-open-bom]')?.dataset.openBom;
     if (id) openBomModal(id);
@@ -1151,7 +1286,7 @@ function bindStaffEvents() {
   $('cancelBomBtn').addEventListener('click', () => closeModal('bomModal'));
 
   $('adminStockBody').addEventListener('change', async (e) => {
-    const bId = unlocked.isOwner ? $('adminBranchSelect').value : unlocked.adminBranch;
+    const bId = $('adminBranchSelect').value || unlocked.adminBranch || appState.branches[0]?.id;
     const inv = appState.branchInventory[bId] || [];
     const qtyId = e.target.dataset.stockQty;
     const qcId = e.target.dataset.stockQc;
@@ -1183,7 +1318,7 @@ function bindStaffEvents() {
   $('adminStockBody').addEventListener('click', async (e) => {
     const poId = e.target.closest('[data-create-po]')?.dataset.createPo;
     if (!poId) return;
-    const bId = unlocked.isOwner ? $('adminBranchSelect').value : unlocked.adminBranch;
+    const bId = $('adminBranchSelect').value || unlocked.adminBranch || appState.branches[0]?.id;
     const m = (appState.branchInventory[bId] || []).find((x) => x.id === poId);
     if (m) {
       await createPoForItem(bId, m);
@@ -1193,7 +1328,7 @@ function bindStaffEvents() {
   });
 
   $('autoPoCriticalBtn').addEventListener('click', async () => {
-    const bId = unlocked.isOwner ? $('adminBranchSelect').value : unlocked.adminBranch;
+    const bId = $('adminBranchSelect').value || unlocked.adminBranch || appState.branches[0]?.id;
     const crits = (appState.branchInventory[bId] || []).filter((x) => Number(x.qty) <= Number(x.safety));
     if (crits.length === 0) {
       showToast('Semua stok bahan baku di cabang ini di atas batas Safety Stock.');
@@ -1248,6 +1383,8 @@ function bindStaffEvents() {
     if (!window.confirm('Kembalikan seluruh data pesanan, stok, PO, dan retur ke kondisi demo awal?')) return;
     appState = await resetState();
     cart = [];
+    ensureValidBranches();
+    populateBranchSelects();
     renderAll();
     showToast('Data demo dikembalikan ke kondisi awal.');
   });
@@ -1263,6 +1400,8 @@ function bindStaffEvents() {
     saveCloudConfig('', '');
     const loaded = await loadState();
     appState = loaded.state;
+    ensureValidBranches();
+    populateBranchSelects();
     updateSyncBadge(loaded.mode, loaded.syncError);
     closeModal('cloudModal');
     renderAll();
@@ -1273,6 +1412,8 @@ function bindStaffEvents() {
     saveCloudConfig($('cloudUrlInput').value, $('cloudKeyInput').value);
     const loaded = await loadState();
     appState = loaded.state;
+    ensureValidBranches();
+    populateBranchSelects();
     updateSyncBadge(loaded.mode, loaded.syncError);
     closeModal('cloudModal');
     renderAll();

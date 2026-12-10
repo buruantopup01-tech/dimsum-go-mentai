@@ -4,42 +4,43 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="color-scheme" content="light" />
-  <meta name="theme-color" content="#ebe6df" />
+  <meta name="theme-color" content="#6e1619" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Dimsum Go Mentai" />
-  <meta name="description" content="Pesan Dimsum Go Mentai cabang Kuta dan Denpasar dengan kode promo IG, TikTok, dan WhatsApp." />
+  <meta name="apple-mobile-web-app-title" content="Dimsum Go! Mentai" />
+  <meta name="description" content="Pesan Dimsum Go! Mentai HALAL di 10 outlet Bali (Denpasar, Badung &amp; Gianyar) pakai kode promo IG, TikTok, dan WhatsApp. Harga sudah termasuk PB1." />
   <link rel="canonical" href="https://buruantopup01-tech.github.io/dimsum-go-mentai/" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Dimsum Go Mentai" />
-  <meta property="og:description" content="Pesan dimsum mentai cabang Kuta dan Denpasar pakai kode promo media sosial dan bayar via QRIS." />
+  <meta property="og:title" content="Dimsum Go! Mentai" />
+  <meta property="og:description" content="Pesan Dimsum Go! Mentai HALAL di 10 outlet Bali pakai kode promo media sosial dan bayar via QRIS." />
   <meta property="og:url" content="https://buruantopup01-tech.github.io/dimsum-go-mentai/" />
   <meta property="og:image" content="https://buruantopup01-tech.github.io/dimsum-go-mentai/img/icon-512.png" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Dimsum Go Mentai" />
-  <meta name="twitter:description" content="Order online cabang Kuta dan Denpasar dengan kode promo media sosial." />
-  <title>Dimsum Go Mentai</title>
+  <meta name="twitter:title" content="Dimsum Go! Mentai" />
+  <meta name="twitter:description" content="Order online 10 outlet Bali Dimsum Go! Mentai dengan kode promo media sosial." />
+  <title>Dimsum Go! Mentai — 10 Outlet Bali</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./img/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
 </head>
 <body data-entry="customer">
   <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <img src="./img/icon-192.png" alt="Logo Dimsum Go Mentai" width="42" height="42" />
+        <img src="./img/icon-192.png" alt="Logo Dimsum Go! Mentai" width="44" height="44" />
         <div>
-          <h1>Dimsum Go Mentai</h1>
-          <p>Order Cabang Kuta &amp; Denpasar</p>
+          <h1>Dimsum Go! Mentai</h1>
+          <p>HALAL • Est. 2024 • 10 Outlet Bali</p>
         </div>
       </div>
 
       <div class="nav-group">
         <span id="syncBadge" class="meta-status"><span class="status-dot"></span>Memuat…</span>
+        <a href="https://www.instagram.com/dimsumgo.mentai/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm nav-link-btn" aria-label="Instagram Dimsum Go Mentai">@dimsumgo.mentai</a>
         <a href="#orderHistorySection" class="btn btn-ghost btn-sm nav-link-btn">Riwayat Pesanan</a>
       </div>
     </div>
@@ -53,6 +54,22 @@
 
   <main id="mainContent" class="container" tabindex="-1">
     <section id="viewCustomer" aria-label="Katalog dan keranjang pemesanan">
+      <div class="brand-hero" aria-label="Sorotan Brand Dimsum Go! Mentai">
+        <div>
+          <div class="brand-pill-row">
+            <span class="brand-pill pill-halal">HALAL</span>
+            <span class="brand-pill pill-gold">10 Outlet Bali</span>
+            <span class="brand-pill pill-pb1">*Harga sudah termasuk PB1</span>
+          </div>
+          <h2>Dimsum Mentai Hangat &amp; Birthday Package</h2>
+          <p>Pesan dari 10 outlet resmi Bali: Mentai Ori, Mentai Topping, Keju Lumer, Big Party 42pcs, hingga Dimsum Tart &amp; Dimsum Tower.</p>
+        </div>
+        <div class="brand-hero-actions">
+          <button id="jumpBirthdayBtn" type="button" class="btn btn-amber btn-sm" data-jump-cat="birthday">Birthday Package (Tart &amp; Tower)</button>
+          <a href="https://linktr.ee/Dimsumgomentai" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">linktr.ee/Dimsumgomentai</a>
+        </div>
+      </div>
+
       <div class="card toolbar-card">
         <div class="toolbar-promo">
           <span id="activePromoBadge" class="badge badge-emerald">Kode Promo: Wajib Diisi</span>
@@ -67,13 +84,22 @@
 
       <div class="grid-main">
         <div>
+          <div id="categoryTabs" class="category-tabs" role="group" aria-label="Filter kategori menu">
+            <button type="button" class="cat-tab active" data-cat="all" aria-pressed="true">Semua Menu</button>
+            <button type="button" class="cat-tab" data-cat="mentai-ori" aria-pressed="false">Mentai Ori</button>
+            <button type="button" class="cat-tab" data-cat="mentai-topping" aria-pressed="false">Mentai Topping</button>
+            <button type="button" class="cat-tab" data-cat="keju-lumer" aria-pressed="false">Keju Lumer</button>
+            <button type="button" class="cat-tab" data-cat="big-party" aria-pressed="false">Big Party</button>
+            <button type="button" class="cat-tab" data-cat="birthday" aria-pressed="false">Birthday Package</button>
+            <button type="button" class="cat-tab" data-cat="addon" aria-pressed="false">Add On</button>
+          </div>
           <div id="productGrid" class="grid-products"></div>
         </div>
 
         <aside class="card" aria-label="Keranjang pesanan">
           <div class="row-between" style="margin-bottom: 12px;">
             <h2 style="margin: 0; font-size: 1.05rem;">Keranjang Pesanan</h2>
-            <span id="cartBranchLabel" class="badge badge-sky">Cabang Kuta</span>
+            <span id="cartBranchLabel" class="badge badge-sky">Jl. Sumatera</span>
           </div>
 
           <div class="pickup-card" aria-label="Tipe pemesanan dan waktu pengambilan">
@@ -117,6 +143,7 @@
                 <span>Total Bayar</span>
                 <span id="cartTotal" class="num" style="color: var(--emerald-bright);">Rp 0</span>
               </div>
+              <div class="pb1-note">*Harga sudah termasuk PB1</div>
             </div>
 
             <button id="checkoutQrisBtn" type="button" class="btn btn-emerald" disabled>
@@ -133,6 +160,31 @@
         </div>
         <div id="customerHistoryList" class="history-grid"></div>
       </section>
+
+      <footer id="outletFooter" class="outlet-footer" aria-label="Daftar 10 outlet resmi Dimsum Go! Mentai Bali">
+        <div class="outlet-footer-head">
+          <div>
+            <h2>10 Outlet Resmi Dimsum Go! Mentai Bali</h2>
+            <span class="pb1-note">HALAL • Est. 2024 • *Harga sudah termasuk PB1</span>
+          </div>
+          <div class="brand-hero-actions">
+            <a href="https://www.instagram.com/dimsumgo.mentai/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">@dimsumgo.mentai</a>
+            <a href="https://linktr.ee/Dimsumgomentai" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">linktr.ee/Dimsumgomentai</a>
+          </div>
+        </div>
+        <div id="outletGrid" class="outlet-grid">
+          <div class="outlet-card"><strong>Jl. Sumatera</strong><span>Denpasar Barat</span></div>
+          <div class="outlet-card"><strong>Jl. Gn. Batukaru</strong><span>Denpasar Barat</span></div>
+          <div class="outlet-card"><strong>Jl. Tukad Barito</strong><span>Renon, Denpasar Selatan</span></div>
+          <div class="outlet-card"><strong>Jl. Raya Padang Luwih</strong><span>Dalung, Kuta Utara</span></div>
+          <div class="outlet-card"><strong>Living World Denpasar</strong><span>Gatot Subroto Timur, Denpasar</span></div>
+          <div class="outlet-card"><strong>Jl. Raya Pemogan</strong><span>Denpasar Selatan</span></div>
+          <div class="outlet-card"><strong>Jl. Akasia</strong><span>Denpasar Timur</span></div>
+          <div class="outlet-card"><strong>Jl. A. Yani</strong><span>Denpasar Utara</span></div>
+          <div class="outlet-card"><strong>Batubulan</strong><span>Sukawati, Gianyar</span></div>
+          <div class="outlet-card"><strong>Icon Mall Sanur</strong><span>Sanur, Denpasar Selatan</span></div>
+        </div>
+      </footer>
     </section>
   </main>
 
@@ -140,7 +192,7 @@
   <div id="promoModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="promoModalTitle">
     <div class="modal-card">
       <div style="text-align: center; margin-bottom: 16px;">
-        <img src="./img/icon-192.png" alt="Dimsum Go Mentai" width="58" height="58" class="modal-logo" />
+        <img src="./img/icon-192.png" alt="Dimsum Go! Mentai" width="58" height="58" class="modal-logo" />
         <h2 id="promoModalTitle" style="margin: 0 0 6px; font-size: 1.25rem;">Masukkan Kode Promo</h2>
         <p style="margin: 0; font-size: 0.85rem; color: var(--muted);">
           Masukkan kode dari bio IG, TikTok, atau WhatsApp sebelum memilih menu.
@@ -165,7 +217,7 @@
   <div id="qrisModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qrisModalTitle">
     <div class="modal-card" style="text-align: center;">
       <span class="badge badge-sky" style="margin-bottom: 8px;">Simulasi Pembayaran QRIS</span>
-      <h2 id="qrisModalTitle" style="margin: 0 0 4px;">Scan QRIS Dimsum Go Mentai</h2>
+      <h2 id="qrisModalTitle" style="margin: 0 0 4px;">Scan QRIS Dimsum Go! Mentai</h2>
       <p id="qrisBranchInfo" style="margin: 0 0 12px; font-size: 0.85rem; color: var(--muted);"></p>
       <div class="qris-box">
         <svg width="150" height="150" viewBox="0 0 100 100" role="img" aria-label="Kode QRIS simulasi">
@@ -250,6 +302,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./config.js"></script>
-  <script type="module" src="./app.js?v=12"></script>
+  <script type="module" src="./app.js?v=13"></script>
 </body>
 </html>

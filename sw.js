@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dimsum-go-mentai-v12';
+const CACHE_NAME = 'dimsum-go-mentai-v13';
 const ASSETS = [
   './',
   './index.html',
@@ -11,11 +11,14 @@ const ASSETS = [
   './manifest.json',
   './img/icon-192.png',
   './img/icon-512.png',
-  './img/menu-1.webp',
-  './img/menu-2.webp',
-  './img/menu-3.webp',
-  './img/menu-4.webp',
-  './img/menu-5.webp'
+  './img/brand-logo.webp',
+  './img/menu-mentai-ori.webp',
+  './img/menu-mentai-topping.webp',
+  './img/menu-keju-lumer.webp',
+  './img/menu-big-party.webp',
+  './img/menu-dimsum-tart.webp',
+  './img/menu-dimsum-tower.webp',
+  './img/menu-addon.webp'
 ];
 
 self.addEventListener('install', (event) => {
