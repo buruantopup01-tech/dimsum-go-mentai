@@ -1,13 +1,13 @@
-const CACHE_NAME = 'dimsum-go-mentai-v15';
+const CACHE_NAME = 'dimsum-go-mentai-v16';
 const ASSETS = [
   './',
   './index.html',
   './admin/',
   './admin/index.html',
-  './styles.css?v=15',
+  './styles.css?v=16',
   './config.js',
   './db.js',
-  './app.js?v=15',
+  './app.js?v=16',
   './manifest.json',
   './img/icon-192.png',
   './img/icon-512.png',

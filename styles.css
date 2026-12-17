@@ -227,6 +227,7 @@ h1, h2, h3, h4 {
   box-shadow: var(--shadow-raised-sm);
   border-color: rgba(122, 24, 28, 0.18);
 }
+.role-btn.active,
 .role-btn.active-owner {
   background: var(--maroon);
   color: #fffbf5;
@@ -756,8 +757,16 @@ tbody tr:last-child td { border-bottom: 0; }
 .stock-qty-input { width: 88px !important; }
 .stock-qc-select { min-width: 168px; }
 
-/* Subtabs */
+/* Subtabs & Filter Pills */
 .subtabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.filter-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter-pills .chip-btn.active,
+.filter-pills .chip-btn[aria-pressed="true"] {
+  background: var(--maroon);
+  color: #fffbf5;
+  border-color: var(--maroon-dark);
+  font-weight: 700;
+}
 .subtab {
   background: var(--surface);
   border: 1px solid var(--border-control);

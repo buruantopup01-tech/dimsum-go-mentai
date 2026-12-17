@@ -5,7 +5,11 @@ let appState = null;
 let currentRole = ENTRY === 'staff' ? 'locked' : 'customer';
 let unlocked = { adminBranch: null, isOwner: false };
 let activeAdminTab = 'orders';
+let activeAdminOrdersFilter = 'all';
+let activeAdminStockFilter = 'all';
+let activeOwnerTab = 'overview';
 let activePromoCode = '';
+let activeCustomerPage = 'katalog';
 let activeCategory = 'all';
 let selectedCustomerBranch = '';
 const selectedVariants = {};
@@ -315,6 +319,68 @@ function ensureValidBranches() {
 }
 
 // ==================== INITIALIZATION ====================
+const ADMIN_TABS = new Set(['orders', 'stock', 'po', 'returns']);
+const OWNER_TABS = new Set(['overview', 'smm', 'menu', 'branches']);
+
+function applyHashFromLocation() {
+  const raw = (location.hash || '').replace(/^#\/?/, '').trim();
+  if (!raw) return;
+
+  if (ENTRY === 'customer') {
+    if (raw === 'riwayat' || raw === 'orderHistorySection') {
+      activeCustomerPage = 'riwayat';
+      return;
+    }
+    if (raw === 'outlet' || raw === 'outletFooter') {
+      activeCustomerPage = 'outlet';
+      return;
+    }
+    if (raw === 'katalog' || raw.startsWith('katalog/')) {
+      activeCustomerPage = 'katalog';
+      const cat = raw.slice('katalog/'.length);
+      const validCats = new Set(['all', ...(appState?.categories || []).map((c) => c.id)]);
+      if (cat && validCats.has(cat)) activeCategory = cat;
+      else if (raw === 'katalog') activeCategory = 'all';
+    }
+    return;
+  }
+
+  if (raw.startsWith('admin')) {
+    const sub = raw.split('/')[1] || '';
+    if (ADMIN_TABS.has(sub)) activeAdminTab = sub;
+    if (unlocked.adminBranch || unlocked.isOwner) currentRole = 'admin';
+    return;
+  }
+
+  if (raw.startsWith('owner')) {
+    const sub = raw.split('/')[1] || '';
+    if (OWNER_TABS.has(sub)) activeOwnerTab = sub;
+    if (unlocked.isOwner) currentRole = 'owner';
+  }
+}
+
+function syncHash(push = false) {
+  let targetHash = '';
+  if (ENTRY === 'customer') {
+    if (activeCustomerPage === 'katalog') {
+      targetHash = activeCategory === 'all' ? '#katalog' : `#katalog/${activeCategory}`;
+    } else {
+      targetHash = `#${activeCustomerPage}`;
+    }
+  } else {
+    if (currentRole === 'admin') targetHash = `#admin/${activeAdminTab}`;
+    else if (currentRole === 'owner') targetHash = `#owner/${activeOwnerTab}`;
+    else return;
+  }
+  if (location.hash === targetHash) return;
+  try {
+    if (push) history.pushState(null, '', targetHash);
+    else history.replaceState(null, '', targetHash);
+  } catch {
+    // ignore restricted history environments
+  }
+}
+
 async function initApp() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register(new URL('./sw.js', import.meta.url).href, {
@@ -331,9 +397,14 @@ async function initApp() {
   const loaded = await loadState();
   appState = loaded.state;
   ensureValidBranches();
+  applyHashFromLocation();
   updateSyncBadge(loaded.mode, loaded.syncError);
 
   bindEvents();
+  window.addEventListener('hashchange', () => {
+    applyHashFromLocation();
+    renderAll();
+  });
   populateBranchSelects();
   renderAll();
 }
@@ -360,11 +431,13 @@ async function persistAndRender() {
 function requestRoleSwitch(targetRole) {
   if (targetRole === 'admin' && (unlocked.adminBranch || unlocked.isOwner)) {
     currentRole = 'admin';
+    syncHash(true);
     renderAll();
     return;
   }
   if (targetRole === 'owner' && unlocked.isOwner) {
     currentRole = 'owner';
+    syncHash(true);
     renderAll();
     return;
   }
@@ -401,7 +474,12 @@ function handlePinSubmit(e) {
     unlocked.isOwner = true;
     const selVal = $('adminBranchSelect')?.value;
     unlocked.adminBranch = appState.branches.some((b) => b.id === selVal) ? selVal : defaultBranch;
-    currentRole = $('pinModal').dataset.targetRole === 'admin' ? 'admin' : 'owner';
+    const modalTarget = $('pinModal').dataset.targetRole;
+    if (modalTarget === 'admin' || (!modalTarget && location.hash.startsWith('#admin'))) {
+      currentRole = 'admin';
+    } else {
+      currentRole = 'owner';
+    }
   } else {
     unlocked.isOwner = false;
     unlocked.adminBranch = appState.branches.some((b) => b.id === account) ? account : defaultBranch;
@@ -412,6 +490,7 @@ function handlePinSubmit(e) {
   }
 
   closeModal('pinModal');
+  syncHash(false);
   showToast(account === 'owner'
     ? 'Akses Owner dibuka.'
     : `Akses ${scopes[account]?.label || branchName(unlocked.adminBranch)} dibuka.`);
@@ -508,6 +587,20 @@ function renderProductCard(p, idx, discPct, avgAll, pb1Note) {
 }
 
 function renderCustomer() {
+  $('customerCatalogSection')?.classList.toggle('hidden', activeCustomerPage !== 'katalog');
+  $('orderHistorySection')?.classList.toggle('hidden', activeCustomerPage !== 'riwayat');
+  $('outletFooter')?.classList.toggle('hidden', activeCustomerPage !== 'outlet');
+  $('mobileCartBar')?.classList.toggle('hidden', activeCustomerPage !== 'katalog');
+  if (activeCustomerPage !== 'katalog') setCartDrawerOpen(false);
+
+  document.querySelectorAll('[data-cust-page]').forEach((btn) => {
+    const isActive = btn.dataset.custPage === activeCustomerPage;
+    if (btn.classList.contains('role-btn')) {
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
+    }
+  });
+
   const promoModal = $('promoModal');
   const promoModalOpen = !activePromoCode;
   if (promoModal) {
@@ -667,11 +760,31 @@ function renderAdmin() {
   $('adminPanelOrders').classList.toggle('hidden', activeAdminTab !== 'orders');
   $('adminPanelStock').classList.toggle('hidden', activeAdminTab !== 'stock');
   $('adminPanelPo').classList.toggle('hidden', activeAdminTab !== 'po');
+  $('adminPanelReturns').classList.toggle('hidden', activeAdminTab !== 'returns');
+
+  document.querySelectorAll('[data-orders-filter]').forEach((btn) => {
+    const isActive = btn.dataset.ordersFilter === activeAdminOrdersFilter;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+  document.querySelectorAll('[data-stock-filter]').forEach((btn) => {
+    const isActive = btn.dataset.stockFilter === activeAdminStockFilter;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
 
   // Panel 1: Orders & Manual BOM Update
-  const branchOrders = appState.orders.filter((o) => o.branchId === bId);
+  const branchOrdersAll = appState.orders.filter((o) => o.branchId === bId);
+  const branchOrders = branchOrdersAll.filter((o) => {
+    if (activeAdminOrdersFilter === 'pending') return !o.bomUpdated;
+    if (activeAdminOrdersFilter === 'done') return Boolean(o.bomUpdated);
+    return true;
+  });
   if (branchOrders.length === 0) {
-    $('adminOrdersList').innerHTML = `<p style="color:var(--muted); font-size:0.86rem;">Belum ada pesanan online masuk untuk cabang ini.</p>`;
+    const emptyMsg = branchOrdersAll.length === 0
+      ? 'Belum ada pesanan online masuk untuk cabang ini.'
+      : 'Tidak ada pesanan pada filter status BOM ini.';
+    $('adminOrdersList').innerHTML = `<p style="color:var(--muted); font-size:0.86rem;">${emptyMsg}</p>`;
   } else {
     $('adminOrdersList').innerHTML = `
       <div class="table-wrap">
@@ -727,9 +840,16 @@ function renderAdmin() {
     && existingRows.size === inv.length
     && inv.every((m) => existingRows.has(String(m.id)));
 
+  const matchesStockFilter = (m) => {
+    if (activeAdminStockFilter === 'critical') return Number(m.qty) <= Number(m.safety);
+    if (activeAdminStockFilter === 'reject') return m.qc === 'Rusak / Reject';
+    return true;
+  };
+
   if (canPatchInPlace) {
     for (const m of inv) {
       const row = existingRows.get(String(m.id));
+      row.classList.toggle('hidden', !matchesStockFilter(m));
       const qtyInp = row.querySelector('[data-stock-qty]');
       if (qtyInp && qtyInp !== activeStockEl) qtyInp.value = Number(m.qty);
       const qcSel = row.querySelector('[data-stock-qc]');
@@ -746,11 +866,12 @@ function renderAdmin() {
     stockBody.dataset.branchId = bId;
     stockBody.innerHTML = inv.map((m) => {
       const isCritical = Number(m.qty) <= Number(m.safety);
+      const hiddenCls = matchesStockFilter(m) ? '' : ' class="hidden"';
       const qcOptions = ['Sangat Segar', 'Layak Pakai', 'Rusak / Reject'].map((opt) =>
         `<option value="${opt}" ${m.qc === opt ? 'selected' : ''}>${opt}</option>`
       ).join('');
       return `
-        <tr data-stock-row="${esc(m.id)}">
+        <tr data-stock-row="${esc(m.id)}"${hiddenCls}>
           <td><strong>${esc(m.name)}</strong><br/><span style="font-size:0.78rem; color:var(--muted);">Supplier: ${esc(m.supplier)}</span></td>
           <td>
             <div class="stock-qty-group">
@@ -776,7 +897,13 @@ function renderAdmin() {
     }).join('');
   }
 
-  // Panel 3: PO, 1:1 Goods Receipt & Retur
+  const emptyRow = stockBody.querySelector('tr[data-stock-empty]');
+  if (emptyRow) emptyRow.remove();
+  if (inv.length > 0 && inv.every((m) => !matchesStockFilter(m))) {
+    stockBody.insertAdjacentHTML('beforeend', `<tr data-stock-empty="true"><td colspan="6" style="color:var(--muted); text-align:center;">Tidak ada bahan baku pada filter ini.</td></tr>`);
+  }
+
+  // Panel 3: PO, 1:1 Goods Receipt & Panel 4: Retur
   const branchPos = appState.purchaseOrders.filter((p) => p.branchId === bId);
   $('adminPoList').innerHTML = branchPos.length === 0
     ? `<p style="color:var(--muted); font-size:0.85rem;">Belum ada Purchase Order di cabang ini.</p>`
@@ -814,6 +941,16 @@ function renderAdmin() {
 
 // -------------------- OWNER DASHBOARD RENDER --------------------
 function renderOwner() {
+  document.querySelectorAll('[data-owner-tab]').forEach((t) => {
+    const isActive = t.dataset.ownerTab === activeOwnerTab;
+    t.classList.toggle('active', isActive);
+    t.setAttribute('aria-selected', String(isActive));
+  });
+  $('ownerPanelOverview')?.classList.toggle('hidden', activeOwnerTab !== 'overview');
+  $('ownerPanelSmm')?.classList.toggle('hidden', activeOwnerTab !== 'smm');
+  $('ownerPanelMenu')?.classList.toggle('hidden', activeOwnerTab !== 'menu');
+  $('ownerPanelBranches')?.classList.toggle('hidden', activeOwnerTab !== 'branches');
+
   const alerts = [];
   for (const b of appState.branches) {
     const crits = (appState.branchInventory[b.id] || []).filter((i) => Number(i.qty) <= Number(i.safety));
@@ -983,6 +1120,31 @@ function renderOwner() {
         <span class="badge badge-sky" style="flex-shrink:0;">${esc(r.promoCode)}</span>
       </div>
     `).join('');
+
+  if ($('ownerBranchesBody')) {
+    $('ownerBranchesBody').innerHTML = appState.branches.map((b) => {
+      const bOrders = appState.orders.filter((o) => o.branchId === b.id);
+      const bRev = bOrders.reduce((s, o) => s + Number(o.total), 0);
+      const bInv = appState.branchInventory[b.id] || [];
+      const critCount = bInv.filter((m) => Number(m.qty) <= Number(m.safety)).length;
+      const hasBReject = bInv.some((m) => m.qc === 'Rusak / Reject');
+      const qcBadge = hasBReject
+        ? `<span class="badge badge-rose">Ada Reject</span>`
+        : (bInv.every((m) => m.qc === 'Sangat Segar')
+            ? `<span class="badge badge-emerald">Sangat Segar</span>`
+            : `<span class="badge badge-amber">Layak Pakai</span>`);
+      return `
+        <tr>
+          <td><strong>${esc(b.name)}</strong></td>
+          <td class="num">${bOrders.length}</td>
+          <td class="num" style="color:var(--emerald-bright); font-weight:700;">${fmtRp(bRev)}</td>
+          <td class="num">${critCount > 0 ? `<span class="badge badge-rose">${critCount} Kritis</span>` : `<span class="badge badge-emerald">Aman</span>`}</td>
+          <td>${qcBadge}</td>
+          <td><button type="button" class="btn btn-sky btn-sm" data-inspect-branch="${esc(b.id)}">Kelola Cabang</button></td>
+        </tr>
+      `;
+    }).join('');
+  }
 }
 
 // ==================== WORKFLOW ACTIONS ====================
@@ -1183,9 +1345,10 @@ async function handleReturSubmit(e) {
     });
 
     closeModal('returModal');
-    activeAdminTab = 'po';
+    activeAdminTab = 'returns';
+    syncHash(true);
     await persistAndRender();
-    showToast(`Form Retur ${noRetur} tersimpan & dialihkan ke daftar Retur Supplier.`);
+    showToast(`Form Retur ${noRetur} tersimpan & dialihkan ke halaman Retur Supplier.`);
   } finally {
     if (submitBtn) submitBtn.disabled = false;
   }
@@ -1476,15 +1639,30 @@ function bindCustomerEvents() {
     renderCustomer();
   });
 
+  document.querySelectorAll('[data-cust-page]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const page = btn.dataset.custPage;
+      if (!page) return;
+      activeCustomerPage = page;
+      syncHash(true);
+      renderCustomer();
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    });
+  });
+
   $('categoryTabs')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-cat]');
     if (!btn) return;
+    activeCustomerPage = 'katalog';
     activeCategory = btn.dataset.cat || 'all';
+    syncHash(true);
     renderCustomer();
   });
 
   $('jumpBirthdayBtn')?.addEventListener('click', () => {
+    activeCustomerPage = 'katalog';
     activeCategory = $('jumpBirthdayBtn').dataset.jumpCat || 'birthday';
+    syncHash(true);
     renderCustomer();
     $('categoryTabs')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
   });
@@ -1765,8 +1943,38 @@ function bindStaffEvents() {
   document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activeAdminTab = btn.dataset.adminTab;
+      syncHash(true);
       renderAdmin();
     });
+  });
+  $('adminOrdersFilterBar')?.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-orders-filter]')?.dataset.ordersFilter;
+    if (!f) return;
+    activeAdminOrdersFilter = f;
+    renderAdmin();
+  });
+  $('adminStockFilterBar')?.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-stock-filter]')?.dataset.stockFilter;
+    if (!f) return;
+    activeAdminStockFilter = f;
+    renderAdmin();
+  });
+  document.querySelectorAll('[data-owner-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeOwnerTab = btn.dataset.ownerTab;
+      syncHash(true);
+      renderOwner();
+    });
+  });
+  $('ownerBranchesBody')?.addEventListener('click', (e) => {
+    const bId = e.target.closest('[data-inspect-branch]')?.dataset.inspectBranch;
+    if (!bId || !unlocked.isOwner) return;
+    unlocked.adminBranch = bId;
+    if ($('adminBranchSelect')) $('adminBranchSelect').value = bId;
+    currentRole = 'admin';
+    activeAdminTab = 'orders';
+    syncHash(true);
+    renderAll();
   });
   const getActiveAdminBranch = () => (
     unlocked.isOwner
@@ -1858,6 +2066,7 @@ function bindStaffEvents() {
     if (m) {
       await createPoForItem(bId, m);
       activeAdminTab = 'po';
+      syncHash(true);
       renderAdmin();
     }
   });
@@ -1871,6 +2080,7 @@ function bindStaffEvents() {
     }
     const created = crits.map((m) => buildPoRecord(bId, m));
     activeAdminTab = 'po';
+    syncHash(true);
     await persistAndRender();
     showToast(`${created.length} Purchase Order bahan kritis dibuat ke supplier.`);
   });

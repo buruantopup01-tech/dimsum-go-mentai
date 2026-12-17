@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="../img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="../img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="../img/icon-192.png" />
-  <link rel="stylesheet" href="../styles.css?v=15" />
+  <link rel="stylesheet" href="../styles.css?v=16" />
 </head>
 <body data-entry="staff">
   <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
@@ -65,19 +65,29 @@
       <div class="subtabs" role="tablist" aria-label="Menu operasional cabang">
         <button type="button" class="subtab active" role="tab" aria-selected="true" data-admin-tab="orders">Pesanan &amp; BOM Manual</button>
         <button type="button" class="subtab" role="tab" aria-selected="false" data-admin-tab="stock">Stok, Safety Stock &amp; QC</button>
-        <button type="button" class="subtab" role="tab" aria-selected="false" data-admin-tab="po">PO, Terima 1:1 &amp; Retur</button>
+        <button type="button" class="subtab" role="tab" aria-selected="false" data-admin-tab="po">Purchase Order &amp; Terima 1:1</button>
+        <button type="button" class="subtab" role="tab" aria-selected="false" data-admin-tab="returns">Retur Supplier</button>
       </div>
 
       <div id="adminPanelOrders" class="card">
-        <h3 style="margin: 0 0 6px;">Daftar Pesanan Online Masuk</h3>
-        <p style="margin: 0 0 14px; font-size: 0.85rem; color: var(--muted);">
-          Saat pesanan masuk, admin cabang memeriksa bahan terpakai dan memotong stok BOM secara manual.
-        </p>
+        <div class="row-between" style="margin-bottom: 12px;">
+          <div>
+            <h3 style="margin: 0 0 4px;">Daftar Pesanan Online Masuk</h3>
+            <p style="margin: 0; font-size: 0.85rem; color: var(--muted);">
+              Saat pesanan masuk, admin cabang memeriksa bahan terpakai dan memotong stok BOM secara manual.
+            </p>
+          </div>
+          <div id="adminOrdersFilterBar" class="filter-pills" role="group" aria-label="Filter status BOM pesanan">
+            <button type="button" class="chip-btn active" data-orders-filter="all" aria-pressed="true">Semua</button>
+            <button type="button" class="chip-btn" data-orders-filter="pending" aria-pressed="false">Menunggu BOM</button>
+            <button type="button" class="chip-btn" data-orders-filter="done" aria-pressed="false">BOM Dipotong</button>
+          </div>
+        </div>
         <div id="adminOrdersList"></div>
       </div>
 
       <div id="adminPanelStock" class="card hidden">
-        <div class="row-between" style="margin-bottom: 14px;">
+        <div class="row-between" style="margin-bottom: 12px;">
           <div>
             <h3 style="margin: 0 0 4px;">Stok Bahan Baku &amp; Mutu Kualitatif</h3>
             <p style="margin: 0; font-size: 0.84rem; color: var(--muted);">
@@ -85,6 +95,11 @@
             </p>
           </div>
           <button id="autoPoCriticalBtn" type="button" class="btn btn-amber btn-sm">Buat PO Bahan Kritis</button>
+        </div>
+        <div id="adminStockFilterBar" class="filter-pills" style="margin-bottom: 12px;" role="group" aria-label="Filter kondisi stok dan mutu bahan">
+          <button type="button" class="chip-btn active" data-stock-filter="all" aria-pressed="true">Semua Bahan</button>
+          <button type="button" class="chip-btn" data-stock-filter="critical" aria-pressed="false">Stok Kritis</button>
+          <button type="button" class="chip-btn" data-stock-filter="reject" aria-pressed="false">Mutu Reject</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -103,22 +118,19 @@
         </div>
       </div>
 
-      <div id="adminPanelPo" class="grid-2 hidden">
-        <div class="card">
-          <h3 style="margin: 0 0 10px;">Purchase Order &amp; Penerimaan (1:1)</h3>
-          <div id="adminPoList"></div>
-        </div>
-        <div class="card">
-          <h3 style="margin: 0 0 10px;">Riwayat Retur Supplier (Auto Reject / 1:1)</h3>
-          <div id="adminReturnsList"></div>
-        </div>
+      <div id="adminPanelPo" class="card hidden">
+        <h3 style="margin: 0 0 10px;">Purchase Order &amp; Penerimaan (1:1)</h3>
+        <div id="adminPoList"></div>
+      </div>
+
+      <div id="adminPanelReturns" class="card hidden">
+        <h3 style="margin: 0 0 10px;">Riwayat Retur Supplier (Auto Reject / 1:1)</h3>
+        <div id="adminReturnsList"></div>
       </div>
     </section>
 
     <!-- ==================== VIEW: OWNER ==================== -->
     <section id="viewOwner" class="hidden" aria-label="Dasbor Owner">
-      <div id="ownerAlertsWrap" aria-live="polite"></div>
-
       <div class="hero-banner hero-owner">
         <div>
           <span class="badge hero-badge">Pemilik &amp; Analitik</span>
@@ -134,51 +146,61 @@
         </div>
       </div>
 
-      <div id="ownerKpiGrid" class="grid-kpi"></div>
+      <div class="subtabs" role="tablist" aria-label="Kategori dasbor owner">
+        <button type="button" class="subtab active" role="tab" aria-selected="true" data-owner-tab="overview">Ringkasan &amp; Alert</button>
+        <button type="button" class="subtab" role="tab" aria-selected="false" data-owner-tab="smm">SMM &amp; Promo ROI</button>
+        <button type="button" class="subtab" role="tab" aria-selected="false" data-owner-tab="menu">Penjualan Menu &amp; Ulasan</button>
+        <button type="button" class="subtab" role="tab" aria-selected="false" data-owner-tab="branches">Rekap 10 Cabang</button>
+      </div>
 
-      <div class="grid-2" style="margin-bottom: 18px;">
-        <div class="card">
-          <h3 style="margin: 0 0 12px;">Efektivitas Kode Promo &amp; ROI SMM</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Kode Promo</th>
-                  <th>Platform</th>
-                  <th>Diskon</th>
-                  <th>Biaya Iklan</th>
-                  <th>Transaksi &amp; Omzet</th>
-                  <th>Laba / Rugi</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="ownerSmmBody"></tbody>
-            </table>
-          </div>
-          <form id="addCampaignForm" class="campaign-form">
-            <div>
-              <label class="sr-only" for="newPromoCode">Kode promo baru</label>
-              <input id="newPromoCode" type="text" maxlength="40" autocapitalize="characters" placeholder="Kode Promo" required />
-            </div>
-            <div>
-              <label class="sr-only" for="newPromoPlatform">Platform promosi</label>
-              <input id="newPromoPlatform" type="text" maxlength="40" placeholder="IG / TikTok" required />
-            </div>
-            <div>
-              <label class="sr-only" for="newPromoDiscount">Diskon persen</label>
-              <input id="newPromoDiscount" type="number" inputmode="numeric" min="0" max="90" placeholder="Diskon %" required />
-            </div>
-            <div>
-              <label class="sr-only" for="newPromoSpend">Biaya iklan rupiah</label>
-              <input id="newPromoSpend" type="number" inputmode="numeric" min="0" placeholder="Biaya Rp" required />
-            </div>
-            <button type="submit" class="btn btn-emerald btn-sm">+ Tambah Promo</button>
-          </form>
+      <div id="ownerPanelOverview">
+        <div id="ownerKpiGrid" class="grid-kpi"></div>
+        <div id="ownerAlertsWrap" aria-live="polite"></div>
+      </div>
+
+      <div id="ownerPanelSmm" class="card hidden" style="margin-bottom: 18px;">
+        <h3 style="margin: 0 0 12px;">Efektivitas Kode Promo &amp; ROI SMM</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kode Promo</th>
+                <th>Platform</th>
+                <th>Diskon</th>
+                <th>Biaya Iklan</th>
+                <th>Transaksi &amp; Omzet</th>
+                <th>Laba / Rugi</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="ownerSmmBody"></tbody>
+          </table>
         </div>
+        <form id="addCampaignForm" class="campaign-form">
+          <div>
+            <label class="sr-only" for="newPromoCode">Kode promo baru</label>
+            <input id="newPromoCode" type="text" maxlength="40" autocapitalize="characters" placeholder="Kode Promo" required />
+          </div>
+          <div>
+            <label class="sr-only" for="newPromoPlatform">Platform promosi</label>
+            <input id="newPromoPlatform" type="text" maxlength="40" placeholder="IG / TikTok" required />
+          </div>
+          <div>
+            <label class="sr-only" for="newPromoDiscount">Diskon persen</label>
+            <input id="newPromoDiscount" type="number" inputmode="numeric" min="0" max="90" placeholder="Diskon %" required />
+          </div>
+          <div>
+            <label class="sr-only" for="newPromoSpend">Biaya iklan rupiah</label>
+            <input id="newPromoSpend" type="number" inputmode="numeric" min="0" placeholder="Biaya Rp" required />
+          </div>
+          <button type="submit" class="btn btn-emerald btn-sm">+ Tambah Promo</button>
+        </form>
+      </div>
 
+      <div id="ownerPanelMenu" class="grid-2 hidden" style="margin-bottom: 18px;">
         <div class="card">
-          <h3 style="margin: 0 0 12px;">Penjualan per Menu &amp; Ulasan</h3>
-          <div class="table-wrap" style="margin-bottom: 14px;">
+          <h3 style="margin: 0 0 12px;">Penjualan per Menu</h3>
+          <div class="table-wrap">
             <table>
               <thead>
                 <tr>
@@ -190,8 +212,34 @@
               <tbody id="ownerMenuBody"></tbody>
             </table>
           </div>
-          <h4 style="margin: 0 0 8px; font-size: 0.9rem; color: var(--muted);">Ulasan &amp; Rating Terbaru</h4>
+        </div>
+        <div class="card">
+          <h3 style="margin: 0 0 12px;">Ulasan &amp; Rating Terbaru</h3>
           <div id="ownerReviewsList"></div>
+        </div>
+      </div>
+
+      <div id="ownerPanelBranches" class="card hidden" style="margin-bottom: 18px;">
+        <div class="row-between" style="margin-bottom: 12px;">
+          <div>
+            <h3 style="margin: 0 0 4px;">Rekap Performa &amp; Stok 10 Outlet Bali</h3>
+            <p style="margin: 0; font-size: 0.84rem; color: var(--muted);">Klik Kelola Cabang untuk langsung memeriksa pesanan, stok, atau PO outlet terkait.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Outlet Cabang</th>
+                <th>Pesanan</th>
+                <th>Omzet</th>
+                <th>Stok Kritis</th>
+                <th>Status Mutu QC</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="ownerBranchesBody"></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -342,6 +390,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="../config.js"></script>
-  <script type="module" src="../app.js?v=15"></script>
+  <script type="module" src="../app.js?v=16"></script>
 </body>
 </html>
