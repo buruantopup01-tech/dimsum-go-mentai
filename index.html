@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./img/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
 </head>
 <body data-entry="customer">
   <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
@@ -96,7 +96,10 @@
           <div id="productGrid" class="grid-products"></div>
         </div>
 
-        <aside class="card" aria-label="Keranjang pesanan">
+        <aside id="cartPanel" class="card" aria-label="Keranjang pesanan">
+          <div class="drawer-handle" aria-hidden="true">
+            <span class="drawer-handle-bar"></span>
+          </div>
           <div class="row-between" style="margin-bottom: 12px;">
             <h2 style="margin: 0; font-size: 1.05rem;">Keranjang Pesanan</h2>
             <span id="cartBranchLabel" class="badge badge-sky">Jl Sumatera</span>
@@ -136,7 +139,7 @@
                 <span id="cartSubtotal" class="num">Rp 0</span>
               </div>
               <div class="row-between">
-                <span class="muted-text">Diskon Promo (<span id="cartDiscountPct">0%</span>)</span>
+                <span class="muted-text">Diskon Promo (<span id="cartDiscountPct" class="num">0%</span>)</span>
                 <span id="cartDiscountAmt" class="num" style="color: var(--emerald-bright);">- Rp 0</span>
               </div>
               <div class="summary-total row-between">
@@ -151,6 +154,17 @@
             </button>
           </div>
         </aside>
+      </div>
+
+      <div id="cartDrawerBackdrop" class="drawer-backdrop" aria-hidden="true"></div>
+      <div id="mobileCartBar" class="mobile-cart-bar" role="region" aria-label="Ringkasan keranjang belanja">
+        <div class="mobile-cart-info">
+          <span id="mobileCartCount" class="mobile-cart-count num">0 item</span>
+          <strong id="mobileCartTotal" class="mobile-cart-total num">Rp 0</strong>
+        </div>
+        <button id="mobileCartToggle" type="button" class="btn btn-accent btn-sm" aria-expanded="false" aria-controls="cartPanel">
+          Lihat Keranjang
+        </button>
       </div>
 
       <section id="orderHistorySection" class="card" style="margin-top: 20px;" aria-label="Riwayat pesanan konsumen">
@@ -189,7 +203,7 @@
   </main>
 
   <!-- Modal 1: Promo Gate -->
-  <div id="promoModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="promoModalTitle">
+  <div id="promoModal" class="modal-backdrop" data-open="true" role="dialog" aria-modal="true" aria-labelledby="promoModalTitle">
     <div class="modal-card">
       <div style="text-align: center; margin-bottom: 16px;">
         <img src="./img/icon-192.png" alt="Dimsum Go! Mentai" width="58" height="58" class="modal-logo" />
@@ -232,6 +246,13 @@
         </svg>
       </div>
       <div class="num qris-amount" id="qrisAmountText">Rp 0</div>
+      <div id="qrisSuccessBadge" class="qris-success-badge hidden" aria-live="polite">
+        <svg class="qris-check-svg" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+          <circle class="qris-check-circle" cx="22" cy="22" r="19" fill="none" stroke="currentColor" stroke-width="3" />
+          <path class="qris-check-path" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M13 22.5l6 6 12-13" />
+        </svg>
+        <span>Pembayaran QRIS Lunas</span>
+      </div>
       <p style="margin: 0 0 14px; font-size: 0.82rem; color: var(--muted);">
         Mode simulasi akademis tanpa payment gateway. Klik konfirmasi untuk menandai pembayaran QRIS lunas.
       </p>
@@ -302,6 +323,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./config.js"></script>
-  <script type="module" src="./app.js?v=14"></script>
+  <script type="module" src="./app.js?v=15"></script>
 </body>
 </html>

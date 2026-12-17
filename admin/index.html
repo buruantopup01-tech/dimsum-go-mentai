@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="../img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="../img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="../img/icon-192.png" />
-  <link rel="stylesheet" href="../styles.css?v=14" />
+  <link rel="stylesheet" href="../styles.css?v=15" />
 </head>
 <body data-entry="staff">
   <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
@@ -127,7 +127,10 @@
         </div>
         <div class="hero-actions">
           <button id="openCloudModalBtn" type="button" class="btn btn-ghost btn-sm">Pengaturan Cloud DB</button>
-          <button id="resetDemoBtn" type="button" class="btn btn-rose btn-sm">Reset Data Demo</button>
+          <button id="resetDemoBtn" type="button" class="btn btn-rose btn-sm btn-hold-confirm" title="Tahan 2 detik untuk mengembalikan data demo">
+            <span class="hold-progress" aria-hidden="true"></span>
+            <span class="hold-label">Reset Data Demo (Tahan 2d)</span>
+          </button>
         </div>
       </div>
 
@@ -201,7 +204,7 @@
   </main>
 
   <!-- Modal: Role PIN Gate -->
-  <div id="pinModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+  <div id="pinModal" class="modal-backdrop" data-open="true" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
     <div class="modal-card">
       <div style="text-align: center; margin-bottom: 12px;">
         <img src="../img/icon-192.png" alt="Dimsum Go! Mentai" width="52" height="52" class="modal-logo" />
@@ -339,6 +342,6 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="../config.js"></script>
-  <script type="module" src="../app.js?v=14"></script>
+  <script type="module" src="../app.js?v=15"></script>
 </body>
 </html>

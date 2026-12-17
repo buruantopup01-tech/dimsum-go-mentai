@@ -17,10 +17,106 @@ let pendingBomOrderId = null;
 let pendingReceiptPoNo = null;
 let pendingReturDraft = null;
 let toastTimer = null;
+let toastHideTimer = null;
+const modalCloseTimers = new Map();
+const rollRafs = new WeakMap();
+let starPopTimer = null;
+let pickupHideTimer = null;
 let idSeq = 0;
 let lastFocusedBeforeModal = null;
 
 const $ = (id) => document.getElementById(id);
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+function updateRollingNumber(el, nextStr) {
+  if (!el) return;
+  const val = String(nextStr ?? '');
+  const prev = el.dataset.rollVal;
+
+  const prevRaf = rollRafs.get(el);
+  if (prevRaf) {
+    cancelAnimationFrame(prevRaf);
+    rollRafs.delete(el);
+  }
+
+  if (prev === undefined) {
+    el.dataset.rollVal = val;
+    el.textContent = val;
+    el.removeAttribute('aria-label');
+    return;
+  }
+  if (prev === val) return;
+
+  el.dataset.rollVal = val;
+  if (prefersReducedMotion() || !/\d/.test(val)) {
+    el.textContent = val;
+    el.removeAttribute('aria-label');
+    return;
+  }
+
+  const prevDigits = [...prev].filter((c) => c >= '0' && c <= '9');
+  const nextChars = [...val];
+  const nextDigitCount = nextChars.filter((c) => c >= '0' && c <= '9').length;
+  let digitIdx = 0;
+
+  const wrap = document.createElement('span');
+  wrap.className = 'roll-wrap';
+  wrap.setAttribute('aria-hidden', 'true');
+
+  const animTracks = [];
+  for (const ch of nextChars) {
+    if (ch >= '0' && ch <= '9') {
+      const toDigit = Number(ch);
+      const prevIdx = digitIdx - (nextDigitCount - prevDigits.length);
+      const fromDigit = prevIdx >= 0 ? Number(prevDigits[prevIdx]) : 0;
+      digitIdx += 1;
+
+      const slot = document.createElement('span');
+      slot.className = 'roll-slot';
+      const track = document.createElement('span');
+      track.className = 'roll-track';
+      track.style.transition = 'none';
+      track.style.transform = `translateY(-${fromDigit * 10}%)`;
+
+      for (let d = 0; d <= 9; d++) {
+        const digitEl = document.createElement('span');
+        digitEl.className = 'roll-digit';
+        digitEl.textContent = String(d);
+        track.appendChild(digitEl);
+      }
+      slot.appendChild(track);
+      wrap.appendChild(slot);
+      if (fromDigit !== toDigit) {
+        animTracks.push({ track, toDigit });
+      }
+    } else {
+      const span = document.createElement('span');
+      span.textContent = ch === ' ' ? '\u00A0' : ch;
+      wrap.appendChild(span);
+    }
+  }
+
+  el.setAttribute('aria-label', val);
+  el.replaceChildren(wrap);
+
+  if (animTracks.length > 0) {
+    void wrap.offsetHeight;
+    const rafId = requestAnimationFrame(() => {
+      rollRafs.delete(el);
+      for (const { track, toDigit } of animTracks) {
+        track.style.transition = '';
+        track.style.transform = `translateY(-${toDigit * 10}%)`;
+      }
+    });
+    rollRafs.set(el, rafId);
+  }
+}
+
+function updateRollingMoney(el, amount, prefix = '') {
+  updateRollingNumber(el, `${prefix}${fmtRp(amount)}`);
+}
 
 function uid(prefix) {
   idSeq = (idSeq + 1) % 100;
@@ -41,33 +137,139 @@ function fmtRp(n) {
   return 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 }
 
+function dismissToast(immediate = false) {
+  const el = $('toast');
+  if (!el) return;
+  clearTimeout(toastTimer);
+  clearTimeout(toastHideTimer);
+  el.classList.remove('is-dragging');
+  delete el.dataset.open;
+
+  const finish = () => {
+    clearTimeout(toastHideTimer);
+    if (el.dataset.open === 'true') return;
+    el.style.transform = '';
+    el.style.opacity = '';
+    el.classList.add('hidden');
+  };
+
+  if (immediate) {
+    finish();
+    return;
+  }
+
+  const onEnd = (e) => {
+    if (e.target !== el) return;
+    el.removeEventListener('transitionend', onEnd);
+    finish();
+  };
+  el.addEventListener('transitionend', onEnd);
+  toastHideTimer = setTimeout(() => {
+    el.removeEventListener('transitionend', onEnd);
+    finish();
+  }, prefersReducedMotion() ? 150 : 320);
+}
+
+function scheduleToastDismiss() {
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => dismissToast(), 3600);
+}
+
 function showToast(msg) {
   const el = $('toast');
-  el.textContent = msg;
-  el.classList.remove('hidden');
+  if (!el) return;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), 3600);
+  clearTimeout(toastHideTimer);
+  el.classList.remove('is-dragging');
+  el.style.transform = '';
+  el.style.opacity = '';
+  el.textContent = msg;
+  if (el.classList.contains('hidden')) {
+    el.classList.remove('hidden');
+    void el.offsetWidth;
+  }
+  el.dataset.open = 'true';
+  scheduleToastDismiss();
+}
+
+function restoreFocusAfterModals() {
+  if (document.querySelector('.modal-backdrop[data-open="true"]')) return;
+  if (lastFocusedBeforeModal?.isConnected && typeof lastFocusedBeforeModal.focus === 'function') {
+    lastFocusedBeforeModal.focus({ preventScroll: true });
+  } else if (lastFocusedBeforeModal) {
+    $('mainContent')?.focus({ preventScroll: true });
+  }
+  lastFocusedBeforeModal = null;
 }
 
 function openModal(modalId, focusSelector) {
   const modal = $(modalId);
   if (!modal) return;
-  if (!document.querySelector('.modal-backdrop:not(.hidden)')) {
+  clearTimeout(modalCloseTimers.get(modalId));
+
+  // Finish any lingering closing modal cleanly so backdrops never stack blur
+  document.querySelectorAll('.modal-backdrop[data-closing="true"]').forEach((other) => {
+    if (other === modal) return;
+    clearTimeout(modalCloseTimers.get(other.id));
+    delete other.dataset.closing;
+    other.classList.add('hidden');
+  });
+
+  if (!document.querySelector('.modal-backdrop[data-open="true"]') && !lastFocusedBeforeModal) {
     lastFocusedBeforeModal = document.activeElement;
   }
-  modal.classList.remove('hidden');
-  const target = focusSelector ? modal.querySelector(focusSelector) : modal.querySelector('input, select, button, textarea');
-  if (target) setTimeout(() => target.focus(), 10);
+
+  delete modal.dataset.closing;
+  const wasHidden = modal.classList.contains('hidden');
+  if (wasHidden) {
+    modal.classList.remove('hidden');
+  }
+  if (modal.dataset.open !== 'true') {
+    if (wasHidden) void modal.offsetWidth;
+    modal.dataset.open = 'true';
+  }
+
+  const target = focusSelector
+    ? modal.querySelector(focusSelector)
+    : modal.querySelector('input, select, button, textarea');
+  if (target) setTimeout(() => target.focus({ preventScroll: true }), 16);
 }
 
-function closeModal(modalId) {
+function closeModal(modalId, { immediate = false } = {}) {
   const modal = $(modalId);
   if (!modal) return;
-  modal.classList.add('hidden');
-  if (!document.querySelector('.modal-backdrop:not(.hidden)') && lastFocusedBeforeModal?.focus) {
-    lastFocusedBeforeModal.focus();
-    lastFocusedBeforeModal = null;
+  clearTimeout(modalCloseTimers.get(modalId));
+
+  const isOpenOrClosing = modal.dataset.open === 'true' || modal.dataset.closing === 'true' || !modal.classList.contains('hidden');
+  if (!isOpenOrClosing) return;
+
+  delete modal.dataset.open;
+
+  const finishClose = () => {
+    clearTimeout(modalCloseTimers.get(modalId));
+    modalCloseTimers.delete(modalId);
+    if (modal.dataset.open === 'true') return;
+    delete modal.dataset.closing;
+    modal.classList.add('hidden');
+    restoreFocusAfterModals();
+  };
+
+  if (immediate || document.body.classList.contains('modal-switching')) {
+    finishClose();
+    return;
   }
+
+  modal.dataset.closing = 'true';
+  const onEnd = (e) => {
+    if (e.target !== modal && !e.target.classList.contains('modal-card')) return;
+    modal.removeEventListener('transitionend', onEnd);
+    finishClose();
+  };
+  modal.addEventListener('transitionend', onEnd);
+  modalCloseTimers.set(modalId, setTimeout(() => {
+    modal.removeEventListener('transitionend', onEnd);
+    finishClose();
+  }, prefersReducedMotion() ? 150 : 280));
 }
 
 function updateSyncBadge(mode, syncError) {
@@ -306,8 +508,17 @@ function renderProductCard(p, idx, discPct, avgAll, pb1Note) {
 }
 
 function renderCustomer() {
+  const promoModal = $('promoModal');
   const promoModalOpen = !activePromoCode;
-  $('promoModal').classList.toggle('hidden', !promoModalOpen);
+  if (promoModal) {
+    if (promoModalOpen) {
+      if (promoModal.dataset.open !== 'true' || promoModal.classList.contains('hidden')) {
+        openModal('promoModal', '#promoInput');
+      }
+    } else if (promoModal.dataset.open === 'true') {
+      closeModal('promoModal');
+    }
+  }
   if ($('cancelPromoBtn')) {
     $('cancelPromoBtn').classList.toggle('hidden', promoModalOpen);
   }
@@ -387,11 +598,14 @@ function renderCustomer() {
   const subtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
   const total = cart.reduce((s, c) => s + Math.round(c.price * (1 - discPct / 100)) * c.qty, 0);
   const discAmt = subtotal - total;
+  const itemCount = cart.reduce((s, c) => s + c.qty, 0);
 
-  $('cartSubtotal').textContent = fmtRp(subtotal);
+  updateRollingMoney($('cartSubtotal'), subtotal);
   $('cartDiscountPct').textContent = `${discPct}%`;
-  $('cartDiscountAmt').textContent = `- ${fmtRp(discAmt)}`;
-  $('cartTotal').textContent = fmtRp(total);
+  updateRollingMoney($('cartDiscountAmt'), discAmt, '- ');
+  updateRollingMoney($('cartTotal'), total);
+  if ($('mobileCartCount')) $('mobileCartCount').textContent = `${itemCount} item`;
+  if ($('mobileCartTotal')) $('mobileCartTotal').textContent = fmtRp(total);
   $('pickupSummaryText').textContent = pickupState.label;
   $('checkoutQrisBtn').disabled = cart.length === 0 || !activePromoCode;
 
@@ -504,36 +718,63 @@ function renderAdmin() {
 
   // Panel 2: Branch Stock, Safety Stock & Qualitative QC
   const inv = appState.branchInventory[bId] || [];
-  $('adminStockBody').innerHTML = inv.map((m) => {
-    const isCritical = Number(m.qty) <= Number(m.safety);
-    const qcOptions = ['Sangat Segar', 'Layak Pakai', 'Rusak / Reject'].map((opt) =>
-      `<option value="${opt}" ${m.qc === opt ? 'selected' : ''}>${opt}</option>`
-    ).join('');
-    return `
-      <tr>
-        <td><strong>${esc(m.name)}</strong><br/><span style="font-size:0.78rem; color:var(--muted);">Supplier: ${esc(m.supplier)}</span></td>
-        <td>
-          <div class="stock-qty-group">
-            <input type="number" inputmode="decimal" step="0.1" min="0" value="${Number(m.qty)}" data-stock-qty="${esc(m.id)}" aria-label="Stok fisik ${esc(m.name)}" class="stock-qty-input" />
-            <span style="font-size:0.82rem; color:var(--muted);">${esc(m.unit)}</span>
-          </div>
-        </td>
-        <td>${Number(m.safety)} ${esc(m.unit)}</td>
-        <td>${isCritical
+  const stockBody = $('adminStockBody');
+  const activeStockEl = stockBody.contains(document.activeElement) ? document.activeElement : null;
+  const existingRows = new Map(
+    [...stockBody.querySelectorAll('tr[data-stock-row]')].map((tr) => [tr.dataset.stockRow, tr])
+  );
+  const canPatchInPlace = stockBody.dataset.branchId === bId
+    && existingRows.size === inv.length
+    && inv.every((m) => existingRows.has(String(m.id)));
+
+  if (canPatchInPlace) {
+    for (const m of inv) {
+      const row = existingRows.get(String(m.id));
+      const qtyInp = row.querySelector('[data-stock-qty]');
+      if (qtyInp && qtyInp !== activeStockEl) qtyInp.value = Number(m.qty);
+      const qcSel = row.querySelector('[data-stock-qc]');
+      if (qcSel && qcSel !== activeStockEl) qcSel.value = m.qc;
+      const statusCell = row.querySelector('[data-stock-status]');
+      if (statusCell) {
+        const isCritical = Number(m.qty) <= Number(m.safety);
+        statusCell.innerHTML = isCritical
           ? `<span class="badge badge-rose">Kritis (Order PO)</span>`
-          : `<span class="badge badge-emerald">Aman</span>`
-        }</td>
-        <td>
-          <select data-stock-qc="${esc(m.id)}" aria-label="Mutu QC ${esc(m.name)}" class="stock-qc-select">
-            ${qcOptions}
-          </select>
-        </td>
-        <td>
-          <button type="button" class="btn btn-sky btn-sm" data-create-po="${esc(m.id)}">Order PO</button>
-        </td>
-      </tr>
-    `;
-  }).join('');
+          : `<span class="badge badge-emerald">Aman</span>`;
+      }
+    }
+  } else {
+    stockBody.dataset.branchId = bId;
+    stockBody.innerHTML = inv.map((m) => {
+      const isCritical = Number(m.qty) <= Number(m.safety);
+      const qcOptions = ['Sangat Segar', 'Layak Pakai', 'Rusak / Reject'].map((opt) =>
+        `<option value="${opt}" ${m.qc === opt ? 'selected' : ''}>${opt}</option>`
+      ).join('');
+      return `
+        <tr data-stock-row="${esc(m.id)}">
+          <td><strong>${esc(m.name)}</strong><br/><span style="font-size:0.78rem; color:var(--muted);">Supplier: ${esc(m.supplier)}</span></td>
+          <td>
+            <div class="stock-qty-group">
+              <input type="number" inputmode="decimal" step="0.1" min="0" value="${Number(m.qty)}" data-stock-qty="${esc(m.id)}" aria-label="Stok fisik ${esc(m.name)}" class="stock-qty-input" />
+              <span style="font-size:0.82rem; color:var(--muted);">${esc(m.unit)}</span>
+            </div>
+          </td>
+          <td>${Number(m.safety)} ${esc(m.unit)}</td>
+          <td data-stock-status>${isCritical
+            ? `<span class="badge badge-rose">Kritis (Order PO)</span>`
+            : `<span class="badge badge-emerald">Aman</span>`
+          }</td>
+          <td>
+            <select data-stock-qc="${esc(m.id)}" aria-label="Mutu QC ${esc(m.name)}" class="stock-qc-select">
+              ${qcOptions}
+            </select>
+          </td>
+          <td>
+            <button type="button" class="btn btn-sky btn-sm" data-create-po="${esc(m.id)}">Order PO</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
 
   // Panel 3: PO, 1:1 Goods Receipt & Retur
   const branchPos = appState.purchaseOrders.filter((p) => p.branchId === bId);
@@ -626,28 +867,53 @@ function renderOwner() {
   const hasReject = allQc.includes('Rusak / Reject');
   const kitchenStatus = hasReject ? 'Perlu Tindakan (Ada Reject)' : (allQc.every((q) => q === 'Sangat Segar') ? 'Sangat Segar' : 'Layak Pakai');
 
-  $('ownerKpiGrid').innerHTML = `
-    <div class="card kpi-lead">
-      <div class="kpi-sub">Total Pendapatan (${appState.branches.length} Outlet Bali)</div>
-      <div class="kpi-val" style="color:var(--emerald-bright);">${fmtRp(totalRev)}</div>
-      <div class="kpi-sub num">${revSummary}</div>
-    </div>
-    <div class="card">
-      <div class="kpi-sub">Pesanan &amp; Kepuasan</div>
-      <div class="kpi-val" style="color:var(--text);">${appState.orders.length} Order (${esc(avgRating)}/5)</div>
-      <div class="kpi-sub">Dari ${rated.length} ulasan pelanggan</div>
-    </div>
-    <div class="card">
-      <div class="kpi-sub">Status Mutu Dapur (Kualitatif)</div>
-      <div class="kpi-val" style="font-size:1.18rem; color:${hasReject ? 'var(--rose-bright)' : 'var(--amber-bright)'};">${esc(kitchenStatus)}</div>
-      <div class="kpi-sub">Evaluasi kualitatif tanpa skor numerik</div>
-    </div>
-    <div class="card">
-      <div class="kpi-sub">PO &amp; Retur Supplier</div>
-      <div class="kpi-val">${appState.purchaseOrders.length} PO / ${appState.supplierReturns.length} Retur</div>
-      <div class="kpi-sub">${appState.orders.filter((o) => !o.bomUpdated).length} pesanan menunggu update BOM</div>
-    </div>
-  `;
+  const kpiGrid = $('ownerKpiGrid');
+  if (!kpiGrid.querySelector('[data-kpi-grid-ready]')) {
+    kpiGrid.innerHTML = `
+      <div class="card kpi-lead" data-kpi-grid-ready="true">
+        <div class="kpi-sub" data-kpi-rev-title></div>
+        <div class="kpi-val" style="color:var(--emerald-bright);" data-kpi-rev></div>
+        <div class="kpi-sub num" data-kpi-rev-sub></div>
+      </div>
+      <div class="card">
+        <div class="kpi-sub">Pesanan &amp; Kepuasan</div>
+        <div class="kpi-val" style="color:var(--text);"><span data-kpi-orders></span> Order (<span data-kpi-rating></span>/5)</div>
+        <div class="kpi-sub num" data-kpi-rating-sub></div>
+      </div>
+      <div class="card">
+        <div class="kpi-sub">Status Mutu Dapur (Kualitatif)</div>
+        <div class="kpi-val" style="font-size:1.18rem;" data-kpi-kitchen></div>
+        <div class="kpi-sub">Evaluasi kualitatif tanpa skor numerik</div>
+      </div>
+      <div class="card">
+        <div class="kpi-sub">PO &amp; Retur Supplier</div>
+        <div class="kpi-val"><span data-kpi-po></span> PO / <span data-kpi-retur></span> Retur</div>
+        <div class="kpi-sub num" data-kpi-bom-sub></div>
+      </div>
+    `;
+  }
+
+  kpiGrid.querySelector('[data-kpi-rev-title]').textContent = `Total Pendapatan (${appState.branches.length} Outlet Bali)`;
+  updateRollingMoney(kpiGrid.querySelector('[data-kpi-rev]'), totalRev);
+  kpiGrid.querySelector('[data-kpi-rev-sub]').textContent = revSummary;
+
+  updateRollingNumber(kpiGrid.querySelector('[data-kpi-orders]'), String(appState.orders.length));
+  const ratingEl = kpiGrid.querySelector('[data-kpi-rating]');
+  if (avgRating === '-') {
+    delete ratingEl.dataset.rollVal;
+    ratingEl.textContent = '-';
+  } else {
+    updateRollingNumber(ratingEl, avgRating);
+  }
+  kpiGrid.querySelector('[data-kpi-rating-sub]').textContent = `Dari ${rated.length} ulasan pelanggan`;
+
+  const kitchenEl = kpiGrid.querySelector('[data-kpi-kitchen]');
+  kitchenEl.textContent = kitchenStatus;
+  kitchenEl.style.color = hasReject ? 'var(--rose-bright)' : 'var(--amber-bright)';
+
+  updateRollingNumber(kpiGrid.querySelector('[data-kpi-po]'), String(appState.purchaseOrders.length));
+  updateRollingNumber(kpiGrid.querySelector('[data-kpi-retur]'), String(appState.supplierReturns.length));
+  kpiGrid.querySelector('[data-kpi-bom-sub]').textContent = `${appState.orders.filter((o) => !o.bomUpdated).length} pesanan menunggu update BOM`;
 
   const knownCodes = new Set(appState.campaigns.map((c) => c.code.toUpperCase()));
   const extraCodes = [...new Set(appState.orders.map((o) => o.promoCode.toUpperCase()))]
@@ -852,10 +1118,12 @@ async function handleReceiptSubmit(e) {
       }
     }
 
+    const willRetur = qc === 'Rusak / Reject';
+    if (willRetur) document.body.classList.add('modal-switching');
     closeModal('receiptModal');
     await persistAndRender();
 
-    if (qc === 'Rusak / Reject') {
+    if (willRetur) {
       openReturModal({
         branchId: po.branchId,
         itemId: po.itemId,
@@ -866,11 +1134,15 @@ async function handleReceiptSubmit(e) {
         refNo: noTerima,
         reason: 'Mutu PO dinilai Rusak / Reject saat penerimaan gudang'
       });
+      requestAnimationFrame(() => document.body.classList.remove('modal-switching'));
     } else {
       showToast(`Penerimaan ${noTerima} tersimpan & stok ${po.itemName} bertambah.`);
     }
   } finally {
     if (submitBtn) submitBtn.disabled = false;
+    if (document.body.classList.contains('modal-switching')) {
+      requestAnimationFrame(() => document.body.classList.remove('modal-switching'));
+    }
   }
 }
 
@@ -920,9 +1192,129 @@ async function handleReturSubmit(e) {
 }
 
 // ==================== EVENT BINDINGS ====================
+function setCartDrawerOpen(open) {
+  const panel = $('cartPanel');
+  const backdrop = $('cartDrawerBackdrop');
+  const toggle = $('mobileCartToggle');
+  if (!panel) return;
+  panel.classList.remove('is-dragging');
+  panel.style.transform = '';
+  if (backdrop) {
+    backdrop.style.transition = '';
+    backdrop.style.opacity = '';
+  }
+  if (open) {
+    panel.dataset.drawerOpen = 'true';
+    if (backdrop) backdrop.dataset.open = 'true';
+    if (toggle) toggle.setAttribute('aria-expanded', 'true');
+  } else {
+    delete panel.dataset.drawerOpen;
+    if (backdrop) delete backdrop.dataset.open;
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function setPickupScheduleOpen(open, { immediate = false } = {}) {
+  const el = $('pickupScheduleFields');
+  if (!el) return;
+  clearTimeout(pickupHideTimer);
+
+  if (open) {
+    const wasHidden = el.classList.contains('hidden');
+    if (wasHidden) el.classList.remove('hidden');
+    if (el.dataset.open !== 'true') {
+      if (wasHidden) void el.offsetWidth;
+      el.dataset.open = 'true';
+    }
+    return;
+  }
+
+  delete el.dataset.open;
+  if (immediate) {
+    el.classList.add('hidden');
+    return;
+  }
+  if (el.classList.contains('hidden')) return;
+
+  const finish = () => {
+    clearTimeout(pickupHideTimer);
+    if (el.dataset.open !== 'true') el.classList.add('hidden');
+  };
+  const onEnd = (e) => {
+    if (e.target !== el) return;
+    el.removeEventListener('transitionend', onEnd);
+    finish();
+  };
+  el.addEventListener('transitionend', onEnd);
+  pickupHideTimer = setTimeout(() => {
+    el.removeEventListener('transitionend', onEnd);
+    finish();
+  }, prefersReducedMotion() ? 140 : 220);
+}
+
+function bindToastSwipe() {
+  const el = $('toast');
+  if (!el) return;
+  const drag = { active: false, pointerId: null, startY: 0, startTime: 0, sampleY: 0, sampleTime: 0, dy: 0 };
+
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button && e.button !== 0) return;
+    if (el.dataset.open !== 'true') return;
+    clearTimeout(toastTimer);
+    el.setPointerCapture?.(e.pointerId);
+    el.classList.add('is-dragging');
+    const now = performance.now();
+    drag.active = true;
+    drag.pointerId = e.pointerId;
+    drag.startY = e.clientY;
+    drag.startTime = now;
+    drag.sampleY = e.clientY;
+    drag.sampleTime = now;
+    drag.dy = 0;
+  });
+
+  el.addEventListener('pointermove', (e) => {
+    if (!drag.active || e.pointerId !== drag.pointerId) return;
+    const now = performance.now();
+    if (now - drag.sampleTime > 48) {
+      drag.sampleY = e.clientY;
+      drag.sampleTime = now;
+    }
+    drag.dy = Math.max(0, e.clientY - drag.startY);
+    el.style.transform = `translateY(${drag.dy}px)`;
+  });
+
+  const finishDrag = (e, cancelled) => {
+    if (!drag.active || e.pointerId !== drag.pointerId) return;
+    drag.active = false;
+    el.releasePointerCapture?.(e.pointerId);
+    el.classList.remove('is-dragging');
+
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.sampleTime);
+    const instantVel = (e.clientY - drag.sampleY) / dt;
+    const avgVel = drag.dy / Math.max(1, now - drag.startTime);
+    const velocity = Math.max(instantVel, avgVel);
+
+    void el.offsetWidth;
+    el.style.transform = '';
+
+    if (!cancelled && (velocity > 0.11 || drag.dy > 36)) {
+      dismissToast();
+    } else {
+      scheduleToastDismiss();
+    }
+  };
+
+  el.addEventListener('pointerup', (e) => finishDrag(e, false));
+  el.addEventListener('pointercancel', (e) => finishDrag(e, true));
+}
+
 function bindGlobalModalKeys() {
+  const isModalOpen = (id) => $(id)?.dataset.open === 'true';
+
   document.addEventListener('keydown', (e) => {
-    const activeModal = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].pop();
+    const activeModal = [...document.querySelectorAll('.modal-backdrop[data-open="true"]')].pop();
     if (e.key === 'Tab' && activeModal) {
       const focusables = [...activeModal.querySelectorAll('button:not(:disabled), input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')]
         .filter((el) => el.offsetParent !== null);
@@ -940,18 +1332,21 @@ function bindGlobalModalKeys() {
     }
     if (e.key !== 'Escape') return;
     if (ENTRY === 'customer') {
-      if (!$('qrisModal').classList.contains('hidden')) closeModal('qrisModal');
-      else if (!$('pickupModal').classList.contains('hidden')) closeModal('pickupModal');
-      else if (!$('ratingModal').classList.contains('hidden')) closeModal('ratingModal');
-      else if (!$('promoModal').classList.contains('hidden') && activePromoCode) closeModal('promoModal');
+      if (isModalOpen('qrisModal')) {
+        if (!$('confirmQrisBtn')?.disabled) closeModal('qrisModal');
+      }
+      else if (isModalOpen('pickupModal')) closeModal('pickupModal');
+      else if (isModalOpen('ratingModal')) closeModal('ratingModal');
+      else if (isModalOpen('promoModal') && activePromoCode) closeModal('promoModal');
+      else if ($('cartPanel')?.dataset.drawerOpen === 'true') setCartDrawerOpen(false);
     } else {
       for (const id of ['bomModal', 'receiptModal', 'returModal', 'cloudModal']) {
-        if (!$(id).classList.contains('hidden')) {
+        if (isModalOpen(id)) {
           closeModal(id);
           return;
         }
       }
-      if (!$('pinModal').classList.contains('hidden') && (unlocked.adminBranch || unlocked.isOwner)) {
+      if (isModalOpen('pinModal') && (unlocked.adminBranch || unlocked.isOwner)) {
         closeModal('pinModal');
       }
     }
@@ -960,6 +1355,7 @@ function bindGlobalModalKeys() {
 
 function bindEvents() {
   bindGlobalModalKeys();
+  bindToastSwipe();
   if (ENTRY === 'customer') bindCustomerEvents();
   else bindStaffEvents();
 }
@@ -1007,13 +1403,13 @@ function bindCustomerEvents() {
   $('openPickupBtn').addEventListener('click', () => {
     const radio = document.querySelector(`input[name="pickupMode"][value="${pickupState.mode}"]`);
     if (radio) radio.checked = true;
-    $('pickupScheduleFields').classList.toggle('hidden', pickupState.mode !== 'schedule');
+    setPickupScheduleOpen(pickupState.mode === 'schedule', { immediate: true });
     openModal('pickupModal');
   });
   $('cancelPickupBtn').addEventListener('click', () => closeModal('pickupModal'));
   document.querySelectorAll('input[name="pickupMode"]').forEach((r) => {
     r.addEventListener('change', () => {
-      $('pickupScheduleFields').classList.toggle('hidden', r.value !== 'schedule' || !r.checked);
+      setPickupScheduleOpen(r.value === 'schedule' && r.checked);
     });
   });
   $('pickupForm').addEventListener('submit', (e) => {
@@ -1090,8 +1486,81 @@ function bindCustomerEvents() {
   $('jumpBirthdayBtn')?.addEventListener('click', () => {
     activeCategory = $('jumpBirthdayBtn').dataset.jumpCat || 'birthday';
     renderCustomer();
-    $('categoryTabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('categoryTabs')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
   });
+
+  $('mobileCartToggle')?.addEventListener('click', () => {
+    setCartDrawerOpen($('cartPanel')?.dataset.drawerOpen !== 'true');
+  });
+  $('cartDrawerBackdrop')?.addEventListener('click', () => setCartDrawerOpen(false));
+
+  const desktopMq = window.matchMedia?.('(min-width: 921px)');
+  desktopMq?.addEventListener?.('change', (e) => {
+    if (e.matches && $('cartPanel')?.dataset.drawerOpen === 'true') setCartDrawerOpen(false);
+  });
+
+  const cartPanel = $('cartPanel');
+  const drawerHandle = cartPanel?.querySelector('.drawer-handle');
+  const drawerBackdrop = $('cartDrawerBackdrop');
+  if (cartPanel && drawerHandle) {
+    const drag = { active: false, pointerId: null, startY: 0, startTime: 0, sampleY: 0, sampleTime: 0, dy: 0 };
+
+    drawerHandle.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      if (cartPanel.dataset.drawerOpen !== 'true') return;
+      drawerHandle.setPointerCapture?.(e.pointerId);
+      cartPanel.classList.add('is-dragging');
+      if (drawerBackdrop) drawerBackdrop.style.transition = 'none';
+      const now = performance.now();
+      drag.active = true;
+      drag.pointerId = e.pointerId;
+      drag.startY = e.clientY;
+      drag.startTime = now;
+      drag.sampleY = e.clientY;
+      drag.sampleTime = now;
+      drag.dy = 0;
+    });
+
+    drawerHandle.addEventListener('pointermove', (e) => {
+      if (!drag.active || e.pointerId !== drag.pointerId) return;
+      const now = performance.now();
+      if (now - drag.sampleTime > 48) {
+        drag.sampleY = e.clientY;
+        drag.sampleTime = now;
+      }
+      drag.dy = Math.max(0, e.clientY - drag.startY);
+      cartPanel.style.transform = `translateY(${drag.dy}px)`;
+      if (drawerBackdrop) {
+        const ratio = Math.max(0, 1 - drag.dy / Math.max(240, cartPanel.offsetHeight || 360));
+        drawerBackdrop.style.opacity = String(ratio);
+      }
+    });
+
+    const finishDrawerDrag = (e, cancelled) => {
+      if (!drag.active || e.pointerId !== drag.pointerId) return;
+      drag.active = false;
+      drawerHandle.releasePointerCapture?.(e.pointerId);
+      cartPanel.classList.remove('is-dragging');
+
+      const now = performance.now();
+      const dt = Math.max(1, now - drag.sampleTime);
+      const instantVel = (e.clientY - drag.sampleY) / dt;
+      const avgVel = drag.dy / Math.max(1, now - drag.startTime);
+      const velocity = Math.max(instantVel, avgVel);
+
+      if (drawerBackdrop) drawerBackdrop.style.transition = '';
+      void cartPanel.offsetWidth;
+      cartPanel.style.transform = '';
+      if (drawerBackdrop) drawerBackdrop.style.opacity = '';
+
+      if (!cancelled && (velocity > 0.11 || drag.dy > 90)) {
+        setCartDrawerOpen(false);
+      }
+    };
+
+    drawerHandle.addEventListener('pointerup', (e) => finishDrawerDrag(e, false));
+    drawerHandle.addEventListener('pointercancel', (e) => finishDrawerDrag(e, true));
+  }
 
   $('productGrid').addEventListener('change', (e) => {
     const sel = e.target.closest('[data-variant-select]');
@@ -1182,6 +1651,13 @@ function bindCustomerEvents() {
     const total = cart.reduce((s, c) => s + Math.round(c.price * (1 - discPct / 100)) * c.qty, 0);
     $('qrisBranchInfo').textContent = `${branchName(selectedCustomerBranch)} · Ambil di Outlet (${pickupState.label}) — ${name}`;
     $('qrisAmountText').textContent = fmtRp(total);
+    const badge = $('qrisSuccessBadge');
+    if (badge) {
+      delete badge.dataset.open;
+      badge.classList.add('hidden');
+    }
+    $('confirmQrisBtn').disabled = false;
+    if ($('cancelQrisBtn')) $('cancelQrisBtn').disabled = false;
     openModal('qrisModal', '#confirmQrisBtn');
   });
 
@@ -1189,8 +1665,10 @@ function bindCustomerEvents() {
 
   $('confirmQrisBtn').addEventListener('click', async () => {
     const btn = $('confirmQrisBtn');
+    const cancelBtn = $('cancelQrisBtn');
     if (btn.disabled || cart.length === 0) return;
     btn.disabled = true;
+    if (cancelBtn) cancelBtn.disabled = true;
 
     try {
       const discPct = getActiveDiscountPct();
@@ -1221,19 +1699,35 @@ function bindCustomerEvents() {
       };
       appState.orders.unshift(newOrder);
       cart = [];
+
+      const badge = $('qrisSuccessBadge');
+      if (badge) {
+        badge.classList.remove('hidden');
+        void badge.offsetWidth;
+        badge.dataset.open = 'true';
+      }
+      await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 150 : 500));
+
       closeModal('qrisModal');
+      if (badge) {
+        delete badge.dataset.open;
+        badge.classList.add('hidden');
+      }
+      setCartDrawerOpen(false);
       await persistAndRender();
       showToast(`Pesanan ${orderId} lunas. Anda dapat memberi rating kapan saja di Riwayat Pesanan.`);
     } finally {
       btn.disabled = false;
+      if (cancelBtn) cancelBtn.disabled = false;
     }
   });
 
   $('starPicker').addEventListener('click', (e) => {
-    const star = Number(e.target.closest('[data-star]')?.dataset.star);
+    const btn = e.target.closest('[data-star]');
+    const star = Number(btn?.dataset.star);
     if (!star) return;
     selectedRatingStars = star;
-    updateStarButtons();
+    updateStarButtons(btn);
   });
 
   $('submitRatingBtn').addEventListener('click', async () => {
@@ -1292,20 +1786,54 @@ function bindStaffEvents() {
   $('bomForm').addEventListener('submit', handleBomSubmit);
   $('cancelBomBtn').addEventListener('click', () => closeModal('bomModal'));
 
+  let stockSaveTimer = null;
+  const syncStockInPlace = (inputEl, commit) => {
+    const bId = getActiveAdminBranch();
+    const inv = appState.branchInventory[bId] || [];
+    const qtyId = inputEl.dataset.stockQty;
+    const m = inv.find((x) => x.id === qtyId);
+    if (!m) return null;
+    if (inputEl.value === '' && !commit) return null;
+    m.qty = Math.max(0, Number(inputEl.value) || 0);
+    if (commit) inputEl.value = String(m.qty);
+
+    const statusCell = inputEl.closest('tr')?.querySelector('[data-stock-status]');
+    if (statusCell) {
+      const isCritical = Number(m.qty) <= Number(m.safety);
+      statusCell.innerHTML = isCritical
+        ? `<span class="badge badge-rose">Kritis (Order PO)</span>`
+        : `<span class="badge badge-emerald">Aman</span>`;
+    }
+    if (!$('viewOwner')?.classList.contains('hidden')) renderOwner();
+    return m;
+  };
+
+  const persistStockOnly = async () => {
+    const res = await saveState(appState);
+    updateSyncBadge(res.mode, res.syncError);
+  };
+
+  $('adminStockBody').addEventListener('input', (e) => {
+    if (!e.target.dataset.stockQty) return;
+    if (!syncStockInPlace(e.target, false)) return;
+    clearTimeout(stockSaveTimer);
+    stockSaveTimer = setTimeout(() => { persistStockOnly(); }, 250);
+  });
+
   $('adminStockBody').addEventListener('change', async (e) => {
     const bId = getActiveAdminBranch();
     const inv = appState.branchInventory[bId] || [];
     const qtyId = e.target.dataset.stockQty;
     const qcId = e.target.dataset.stockQc;
     if (qtyId) {
-      const m = inv.find((x) => x.id === qtyId);
-      if (m) m.qty = Math.max(0, Number(e.target.value) || 0);
-      await persistAndRender();
+      clearTimeout(stockSaveTimer);
+      if (syncStockInPlace(e.target, true)) await persistStockOnly();
     } else if (qcId) {
       const m = inv.find((x) => x.id === qcId);
       if (m) {
         m.qc = e.target.value;
-        await persistAndRender();
+        await persistStockOnly();
+        if (!$('viewOwner')?.classList.contains('hidden')) renderOwner();
         if (m.qc === 'Rusak / Reject') {
           openReturModal({
             branchId: bId,
@@ -1386,15 +1914,85 @@ function bindStaffEvents() {
     }
   });
 
-  $('resetDemoBtn').addEventListener('click', async () => {
-    if (!window.confirm('Kembalikan seluruh data pesanan, stok, PO, dan retur ke kondisi demo awal?')) return;
-    appState = await resetState();
-    cart = [];
-    ensureValidBranches();
-    populateBranchSelects();
-    renderAll();
-    showToast('Data demo dikembalikan ke kondisi awal.');
-  });
+  const resetBtn = $('resetDemoBtn');
+  if (resetBtn) {
+    const hold = { active: false, rafId: 0, startTime: 0, pointerId: null, viaKey: null, executing: false };
+    const HOLD_MS = 2000;
+
+    const executeResetDemo = async () => {
+      appState = await resetState();
+      cart = [];
+      ensureValidBranches();
+      populateBranchSelects();
+      renderAll();
+      showToast('Data demo dikembalikan ke kondisi awal.');
+    };
+
+    const startHold = () => {
+      if (hold.active || hold.executing || resetBtn.disabled) return;
+      hold.active = true;
+      hold.startTime = performance.now();
+      resetBtn.classList.add('is-holding');
+
+      const step = (now) => {
+        if (!hold.active) return;
+        const pct = Math.min(100, ((now - hold.startTime) / HOLD_MS) * 100);
+        resetBtn.style.setProperty('--hold-pct', `${pct.toFixed(1)}%`);
+        if (pct >= 100) {
+          hold.active = false;
+          hold.rafId = 0;
+          hold.executing = true;
+          resetBtn.classList.remove('is-holding');
+          resetBtn.style.setProperty('--hold-pct', '0%');
+          executeResetDemo().finally(() => { hold.executing = false; });
+          return;
+        }
+        hold.rafId = requestAnimationFrame(step);
+      };
+      hold.rafId = requestAnimationFrame(step);
+    };
+
+    const cancelHold = (showHint) => {
+      if (!hold.active) return;
+      hold.active = false;
+      cancelAnimationFrame(hold.rafId);
+      hold.rafId = 0;
+      resetBtn.classList.remove('is-holding');
+      resetBtn.style.setProperty('--hold-pct', '0%');
+      if (showHint) showToast('Tahan tombol selama 2 detik untuk mereset data demo.');
+    };
+
+    resetBtn.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      resetBtn.setPointerCapture?.(e.pointerId);
+      hold.pointerId = e.pointerId;
+      hold.viaKey = null;
+      startHold();
+    });
+    resetBtn.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== hold.pointerId) return;
+      resetBtn.releasePointerCapture?.(e.pointerId);
+      cancelHold(true);
+    });
+    resetBtn.addEventListener('pointercancel', (e) => {
+      if (e.pointerId !== hold.pointerId) return;
+      resetBtn.releasePointerCapture?.(e.pointerId);
+      cancelHold(false);
+    });
+    resetBtn.addEventListener('keydown', (e) => {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!e.repeat && !hold.active) {
+        hold.viaKey = e.key;
+        hold.pointerId = null;
+        startHold();
+      }
+    });
+    resetBtn.addEventListener('keyup', (e) => {
+      if (e.key === hold.viaKey) cancelHold(true);
+    });
+    resetBtn.addEventListener('blur', () => cancelHold(false));
+  }
 
   $('openCloudModalBtn').addEventListener('click', () => {
     const cfg = getCloudConfig();
@@ -1430,12 +2028,21 @@ function bindStaffEvents() {
   });
 }
 
-function updateStarButtons() {
+function updateStarButtons(poppedBtn = null) {
+  clearTimeout(starPopTimer);
   document.querySelectorAll('[data-star]').forEach((b) => {
     const lit = Number(b.dataset.star) <= selectedRatingStars;
     b.classList.toggle('lit', lit);
+    b.classList.remove('is-popped');
     b.setAttribute('aria-pressed', String(lit));
   });
+  if (poppedBtn && !prefersReducedMotion()) {
+    void poppedBtn.offsetWidth;
+    poppedBtn.classList.add('is-popped');
+    starPopTimer = setTimeout(() => {
+      poppedBtn.classList.remove('is-popped');
+    }, 170);
+  }
 }
 
 initApp();

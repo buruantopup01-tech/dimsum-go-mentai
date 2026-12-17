@@ -1,13 +1,13 @@
-const CACHE_NAME = 'dimsum-go-mentai-v14';
+const CACHE_NAME = 'dimsum-go-mentai-v15';
 const ASSETS = [
   './',
   './index.html',
   './admin/',
   './admin/index.html',
-  './styles.css',
+  './styles.css?v=15',
   './config.js',
   './db.js',
-  './app.js',
+  './app.js?v=15',
   './manifest.json',
   './img/icon-192.png',
   './img/icon-512.png',
@@ -48,6 +48,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });
