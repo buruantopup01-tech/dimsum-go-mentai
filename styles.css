@@ -617,6 +617,29 @@ textarea:focus-visible {
 .product-card.is-birthday .price-final {
   color: var(--maroon-deep);
 }
+.product-card.is-unavailable {
+  background: var(--surface-2);
+  border-color: rgba(102, 77, 71, 0.28);
+}
+.product-card.is-unavailable .product-img {
+  filter: grayscale(0.55);
+  opacity: 0.72;
+}
+.product-card.is-unavailable .price-final {
+  color: var(--muted);
+}
+.product-unavailable-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: rgba(190, 18, 60, 0.11);
+  color: var(--rose-bright);
+  border: 1px solid rgba(190, 18, 60, 0.28);
+}
 .product-img {
   width: 100%;
   aspect-ratio: 16 / 10;
@@ -703,6 +726,7 @@ label.field-label { display: block; font-size: 0.82rem; font-weight: 600; color:
 input[type="text"],
 input[type="number"],
 input[type="password"],
+input[type="search"],
 input[type="tel"],
 input[type="url"],
 select,
@@ -731,6 +755,7 @@ input:focus, select:focus, textarea:focus {
 }
 .promo-input { text-align: center; text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; }
 .error-text { color: var(--rose-bright); font-size: 0.84rem; font-weight: 600; }
+#promoErrorText { text-align: center; margin-top: -4px; }
 .pin-hint {
   font-size: 0.78rem;
   color: var(--muted);
@@ -766,6 +791,56 @@ tbody tr:last-child td { border-bottom: 0; }
   color: #fffbf5;
   border-color: var(--maroon-dark);
   font-weight: 700;
+}
+.orders-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.search-input-sm {
+  width: min(100%, 240px) !important;
+  min-height: 44px;
+  padding: 8px 12px !important;
+  border-radius: 12px;
+}
+.order-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.3;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  white-space: nowrap;
+}
+.order-status-pill[data-status="Diproses"],
+.order-status-pill.is-processing {
+  background: var(--gold-soft);
+  color: var(--amber-bright);
+  border-color: rgba(184, 111, 16, 0.32);
+}
+.order-status-pill[data-status="Siap Diambil"],
+.order-status-pill.is-ready {
+  background: var(--maroon-soft);
+  color: var(--maroon-dark);
+  border-color: rgba(122, 24, 28, 0.28);
+}
+.order-status-pill[data-status="Selesai"],
+.order-status-pill.is-done {
+  background: rgba(13, 122, 86, 0.12);
+  color: var(--emerald-bright);
+  border-color: rgba(13, 122, 86, 0.28);
+}
+.order-status-pill[data-status="Batal"],
+.order-status-pill.is-cancelled {
+  background: rgba(190, 18, 60, 0.11);
+  color: var(--rose-bright);
+  border-color: rgba(190, 18, 60, 0.28);
 }
 .subtab {
   background: var(--surface);
@@ -1128,6 +1203,12 @@ body.modal-switching .modal-backdrop[data-closing="true"] {
 }
 
 /* Mobile Cart Drawer (hidden on desktop) */
+.cart-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drawer-close-btn,
 .drawer-handle,
 .drawer-backdrop,
 .mobile-cart-bar {
@@ -1188,7 +1269,7 @@ body.modal-switching .modal-backdrop[data-closing="true"] {
   .cat-tab:hover { border-color: var(--maroon); }
   .cat-tab.active:hover,
   .cat-tab[aria-pressed="true"]:hover { background: var(--maroon-dark); }
-  .product-card:hover {
+  .product-card:not(.is-unavailable):hover {
     transform: translateY(-2px);
     box-shadow: var(--shadow-raised-lg);
     border-color: rgba(122, 24, 28, 0.28);
@@ -1255,6 +1336,9 @@ body.modal-switching .modal-backdrop[data-closing="true"] {
     transition: none;
     visibility: visible;
     pointer-events: auto;
+  }
+  .drawer-close-btn {
+    display: inline-flex;
   }
   .drawer-handle {
     display: flex;
@@ -1348,6 +1432,7 @@ body.modal-switching .modal-backdrop[data-closing="true"] {
   input[type="text"],
   input[type="number"],
   input[type="password"],
+  input[type="search"],
   input[type="tel"],
   input[type="url"],
   select,
@@ -1412,5 +1497,97 @@ body.modal-switching .modal-backdrop[data-closing="true"] {
   }
   .btn-hold-confirm .hold-progress {
     transition: none;
+  }
+}
+
+/* Printable Receipt & Report Layout */
+.receipt-sheet {
+  background: #ffffff;
+  color: #111827;
+  border: 1px dashed rgba(122, 24, 28, 0.32);
+  border-radius: 14px;
+  padding: 16px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  display: grid;
+  gap: 10px;
+}
+.receipt-head {
+  text-align: center;
+  border-bottom: 1.5px dashed rgba(43, 24, 21, 0.25);
+  padding-bottom: 10px;
+}
+.receipt-head h3 {
+  margin: 0 0 2px;
+  font-size: 1.05rem;
+  color: var(--maroon-dark);
+}
+.receipt-rows {
+  display: grid;
+  gap: 6px;
+}
+.receipt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+}
+.receipt-divider {
+  border-top: 1.5px dashed rgba(43, 24, 21, 0.25);
+  padding-top: 8px;
+}
+
+@media print {
+  @page { margin: 12mm; }
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .topbar,
+  .skip-link,
+  .toast,
+  .drawer-backdrop,
+  .mobile-cart-bar,
+  .subtabs,
+  .hero-actions,
+  .brand-hero-actions,
+  .campaign-form,
+  .no-print,
+  .modal-backdrop.hidden {
+    display: none !important;
+  }
+  body:has(#receiptPrintModal[data-open="true"]) > main,
+  body:has(#receiptPrintModal[data-open="true"]) > #offlineBanner {
+    display: none !important;
+  }
+  .modal-backdrop[data-open="true"] {
+    position: static !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0 !important;
+    display: block !important;
+    opacity: 1 !important;
+  }
+  .modal-backdrop[data-open="true"] .modal-card {
+    box-shadow: none !important;
+    border: 0 !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    padding: 0 !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .card,
+  .hero-banner,
+  .receipt-sheet {
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-color: #cbd5e1 !important;
+  }
+  .hero-banner h2,
+  .hero-banner p {
+    color: #000000 !important;
   }
 }

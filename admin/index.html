@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="../img/icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="../img/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="../img/icon-192.png" />
-  <link rel="stylesheet" href="../styles.css?v=16" />
+  <link rel="stylesheet" href="../styles.css?v=17" />
 </head>
 <body data-entry="staff">
   <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
@@ -67,6 +67,7 @@
         <button type="button" class="subtab" role="tab" aria-selected="false" data-admin-tab="stock">Stok, Safety Stock &amp; QC</button>
         <button type="button" class="subtab" role="tab" aria-selected="false" data-admin-tab="po">Purchase Order &amp; Terima 1:1</button>
         <button type="button" class="subtab" role="tab" aria-selected="false" data-admin-tab="returns">Retur Supplier</button>
+        <button type="button" class="subtab" role="tab" aria-selected="false" data-admin-tab="invoices">Faktur Supplier (1:1)</button>
       </div>
 
       <div id="adminPanelOrders" class="card">
@@ -77,10 +78,16 @@
               Saat pesanan masuk, admin cabang memeriksa bahan terpakai dan memotong stok BOM secara manual.
             </p>
           </div>
-          <div id="adminOrdersFilterBar" class="filter-pills" role="group" aria-label="Filter status BOM pesanan">
-            <button type="button" class="chip-btn active" data-orders-filter="all" aria-pressed="true">Semua</button>
-            <button type="button" class="chip-btn" data-orders-filter="pending" aria-pressed="false">Menunggu BOM</button>
-            <button type="button" class="chip-btn" data-orders-filter="done" aria-pressed="false">BOM Dipotong</button>
+          <div class="orders-toolbar">
+            <div id="adminOrdersFilterBar" class="filter-pills" role="group" aria-label="Filter status BOM pesanan">
+              <button type="button" class="chip-btn active" data-orders-filter="all" aria-pressed="true">Semua</button>
+              <button type="button" class="chip-btn" data-orders-filter="pending" aria-pressed="false">Menunggu BOM</button>
+              <button type="button" class="chip-btn" data-orders-filter="done" aria-pressed="false">BOM Dipotong</button>
+            </div>
+            <div>
+              <label class="sr-only" for="adminOrderSearch">Cari pesanan</label>
+              <input id="adminOrderSearch" type="search" class="search-input-sm" placeholder="Cari No. Order / nama / WA…" autocomplete="off" />
+            </div>
           </div>
         </div>
         <div id="adminOrdersList"></div>
@@ -127,6 +134,18 @@
         <h3 style="margin: 0 0 10px;">Riwayat Retur Supplier (Auto Reject / 1:1)</h3>
         <div id="adminReturnsList"></div>
       </div>
+
+      <div id="adminPanelInvoices" class="card hidden">
+        <div class="row-between" style="margin-bottom: 10px;">
+          <div>
+            <h3 style="margin: 0 0 4px;">Faktur Supplier &amp; Hutang Dagang (1:1)</h3>
+            <p style="margin: 0; font-size: 0.84rem; color: var(--muted);">
+              Setiap Penerimaan Barang (GRN) otomatis menerbitkan 1 Faktur Supplier; nilai faktur berkurang otomatis bila ada Retur Supplier.
+            </p>
+          </div>
+        </div>
+        <div id="adminInvoicesList"></div>
+      </div>
     </section>
 
     <!-- ==================== VIEW: OWNER ==================== -->
@@ -138,6 +157,8 @@
           <p>Pantau omzet kode promo, rating konsumen, stok kritis 10 outlet Bali, serta kampanye SMM yang merugi.</p>
         </div>
         <div class="hero-actions">
+          <button id="exportOwnerCsvBtn" type="button" class="btn btn-ghost btn-sm">Ekspor CSV</button>
+          <button id="printOwnerBtn" type="button" class="btn btn-ghost btn-sm">Cetak Laporan</button>
           <button id="openCloudModalBtn" type="button" class="btn btn-ghost btn-sm">Pengaturan Cloud DB</button>
           <button id="resetDemoBtn" type="button" class="btn btn-rose btn-sm btn-hold-confirm" title="Tahan 2 detik untuk mengembalikan data demo">
             <span class="hold-progress" aria-hidden="true"></span>
@@ -214,7 +235,10 @@
           </div>
         </div>
         <div class="card">
-          <h3 style="margin: 0 0 12px;">Ulasan &amp; Rating Terbaru</h3>
+          <div class="row-between" style="margin-bottom: 12px;">
+            <h3 style="margin: 0;">Ulasan &amp; Rating Terbaru</h3>
+            <button id="ownerReviewsToggleBtn" type="button" class="btn btn-ghost btn-sm">Lihat Semua Ulasan</button>
+          </div>
           <div id="ownerReviewsList"></div>
         </div>
       </div>
@@ -252,7 +276,7 @@
   </main>
 
   <!-- Modal: Role PIN Gate -->
-  <div id="pinModal" class="modal-backdrop" data-open="true" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+  <div id="pinModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
     <div class="modal-card">
       <div style="text-align: center; margin-bottom: 12px;">
         <img src="../img/icon-192.png" alt="Dimsum Go! Mentai" width="52" height="52" class="modal-logo" />
@@ -284,7 +308,7 @@
         </div>
         <div id="pinErrorText" class="hidden error-text" role="alert" aria-live="assertive"></div>
         <div class="pin-hint">
-          PIN Demo Kuliah: Jl Sumatera <code>1001</code> · Jl Gn Batukaru <code>1002</code> · Jl Tukad Barito <code>1003</code> · Jl Raya Padang Luwih <code>1004</code> · Living World <code>1005</code> · Jl Raya Pemogan <code>1006</code> · Jl Akasia <code>1007</code> · Jl Ayani <code>1008</code> · Batubulan <code>1009</code> · Icon Mall <code>1010</code> · Owner <code>9999</code>
+          Masukkan PIN outlet masing-masing atau PIN Owner sesuai dokumen operasional.
         </div>
         <div class="modal-actions">
           <button type="submit" class="btn btn-sky" style="flex: 1;">Masuk</button>
@@ -309,6 +333,38 @@
     </div>
   </div>
 
+  <!-- Modal: Create Purchase Order (SUPPLIER_BAHAN) -->
+  <div id="poModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="poModalTitle">
+    <div class="modal-card">
+      <h2 id="poModalTitle" style="margin: 0 0 6px;">Buat Purchase Order (PO)</h2>
+      <p id="poItemName" style="margin: 0 0 12px; font-weight: 600; color: var(--maroon-dark);"></p>
+      <form id="poForm" class="form-stack">
+        <div>
+          <label class="field-label" for="poSupplierSelect">Pilih Supplier (Kontrak SUPPLIER_BAHAN)</label>
+          <select id="poSupplierSelect" required></select>
+        </div>
+        <div>
+          <label class="field-label" for="poQtyInput">Jumlah Pesanan</label>
+          <input id="poQtyInput" type="number" inputmode="decimal" step="0.1" min="0.1" required />
+        </div>
+        <div class="summary-box">
+          <div class="row-between">
+            <span class="muted-text">Harga Satuan Kontrak</span>
+            <strong id="poUnitPriceText" class="num">Rp 0</strong>
+          </div>
+          <div class="summary-total row-between">
+            <span>Estimasi Total PO</span>
+            <strong id="poTotalText" class="num" style="color: var(--emerald-bright);">Rp 0</strong>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-sky" style="flex: 1;">Terbitkan Purchase Order</button>
+          <button id="cancelPoBtn" type="button" class="btn btn-ghost">Batal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: PO Goods Receipt (1:1) -->
   <div id="receiptModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="receiptModalTitle">
     <div class="modal-card">
@@ -325,6 +381,14 @@
             <option value="Sangat Segar">Sangat Segar (Tambah ke Stok)</option>
             <option value="Layak Pakai">Layak Pakai (Tambah ke Stok)</option>
             <option value="Rusak / Reject">Rusak / Reject (Otomatis Retur Supplier)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="poPayTermsSelect">Termin Pembayaran Faktur (1:1)</label>
+          <select id="poPayTermsSelect">
+            <option value="COD">COD (Bayar di Tempat)</option>
+            <option value="Net 7">Net 7 (Tempo 7 Hari)</option>
+            <option value="Net 14">Net 14 (Tempo 14 Hari)</option>
           </select>
         </div>
         <div class="modal-actions">
@@ -376,7 +440,7 @@
         </div>
         <div>
           <label class="field-label" for="cloudKeyInput">Supabase Anon Public Key</label>
-          <input id="cloudKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi…" />
+          <input id="cloudKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi…" />
         </div>
         <div class="modal-actions">
           <button type="submit" class="btn btn-emerald" style="flex: 1;">Simpan &amp; Sinkronkan</button>
@@ -390,6 +454,7 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="../config.js"></script>
-  <script type="module" src="../app.js?v=16"></script>
+  <script src="../staff-config.js?v=17"></script>
+  <script type="module" src="../app.js?v=17"></script>
 </body>
 </html>
